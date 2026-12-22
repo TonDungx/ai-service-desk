@@ -1,5 +1,6 @@
 """Answers customer messages with the AI, and delivers the outbox. Run: python -m app.worker"""
 import logging
+import re
 import time
 
 from . import text
@@ -59,7 +60,14 @@ def ask_ai(request: dict, history: list[dict], usage: dict | None = None) -> tup
             if name == "ask_customer":
                 said.append(str(args.get("question") or "").strip())
             messages.append({"role": "tool", "tool_name": name, "tool_call_id": call.get("id"), "content": "Not sent."})
-        # Tool syntax written as text is not an answer. Any other plain text is.
+        # The model sometimes writes the escalate call as text. A person is always a safe outcome, so honour it.
+        written = re.match(r"\W*escalate\W*[({]", said[0]) if said and not calls else None
+        if written:
+            tools.escalate(request["id"], {
+                "reason": (re.search(r'"reason":\s*"([^"]+)', said[0]) or [None, "The assistant asked for a person"])[1],
+                "is_emergency": bool(re.search(r'"is_emergency":\s*true', said[0], re.I))})
+            return "escalated", ""
+        # Any other tool syntax written as text is not an answer. Plain text is.
         said = [t for t in said if t and output_guard.check(t) != "internal text"]
         if said:
             return "reply", said[-1]
