@@ -180,3 +180,12 @@ def test_daily_limit_cannot_be_dodged_by_headers_or_cookies(client, monkeypatch)
     monkeypatch.setenv("TRUST_PROXY", "1")
     assert keys({"X-Forwarded-For": "9.9.9.9, 1.1.1.1"}) == keys({"X-Forwarded-For": "1.1.1.1"})
     assert keys({"X-Forwarded-For": "1.1.1.1"}) != keys({"X-Forwarded-For": "2.2.2.2"})
+
+
+def test_without_a_worker_the_request_itself_gets_the_answer(client, ai, monkeypatch):
+    monkeypatch.setenv("INLINE_WORKER", "1")
+    ai("What is your address?")
+    client.get("/api/chat")
+    client.post("/api/chat", json={"id": str(uuid.uuid4()), "body": "My tap leaks"})
+    chat = client.get("/api/chat").json()
+    assert chat["messages"][-1]["body"] == "What is your address?" and chat["typing"] is False

@@ -27,7 +27,7 @@ SMS -------/        | emergency words? hand to a person now, no AI involved
                                                               |
                                                             worker
                                                               |
-                                LLM <-> save_details, ask_customer, escalate
+                         LLM: save_details, then ask_customer or escalate
                                                               |
 Staff --> dispatch board --> status change --> trigger writes outbox --> message sent
 ```
@@ -50,14 +50,17 @@ layer 4 is for, and a list of patterns cannot catch every phrasing.
   transaction that stores the message, in English and Vietnamese. It prefers false alarms: "the fire alarm needs a
   battery" also goes to a person.
 - **If the AI fails, a person takes over** and the customer is told. Same for no answer within five rounds or 90 seconds.
-- **The model's address is checked against what the customer wrote,** because small models invent addresses.
+- **Facts first, words second.** Each turn starts with one round in which `save_details` is the only possible answer,
+  then the model may only ask or escalate. Left to choose, a 7B model often replied nicely and saved nothing.
+- **What the model saves is checked against what the customer wrote,** because small models invent addresses.
+- **After a quote, the AI steps back.** "Yes, I accept" needs somebody who can act on it, so it goes to staff.
 - **The queue is a table.** One worker locally; `INLINE_WORKER=1` handles messages inside the request on hosts without
   background processes. Delivery is at least once: a crash between sending and saving can repeat a message.
 - **Ten AI messages per visitor per day,** counted by a keyed hash of the IP address when deployed, so
   clearing cookies does not help (locally, by cookie). After that a person continues the chat. Emergencies still get through.
 - **Nothing is simulated in production.** Locally, WhatsApp and SMS without keys are marked "simulated" on the board.
   With `APP_ENV` set to anything but `development`, a missing key is an error staff can see and resend.
-- **Two changes to the planned schema:** the audit log no longer records an empty actor on reused connections, and a job
+- **Three changes to the planned schema:** the preferred time has its own column. The audit log no longer records an empty actor on reused connections, and a job
   the contractor has accepted can be cancelled directly. Before, it had to be confirmed first, which told the customer
   it was confirmed.
 
