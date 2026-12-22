@@ -43,7 +43,7 @@ def login(body: Login, response: Response):
 def demo_login(response: Response):
     if not flag("DEMO_LOGIN"):
         raise HTTPException(404, "The demo sign-in is off.")
-    set_cookie(response, "desk_staff", security.sign("staff", HOURS_12, name="Demo staff"), HOURS_12)
+    set_cookie(response, "desk_staff", security.sign("staff", HOURS_12, name="Demo"), HOURS_12)
     return {"ok": True}
 
 

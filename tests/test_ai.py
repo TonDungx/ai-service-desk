@@ -118,7 +118,7 @@ def test_details_are_saved_and_question_sent(say, ai):
 
 
 def test_answer_without_saving_is_sent_back_once(say, ai):
-    ai('save_details({"address": "12 Oak Street"})', [("save_details", {"address": "12 Oak Street"})], ask("What day suits you?"))
+    ai(ask("What day suits you?"), [("save_details", {"address": "12 Oak Street"})])
     say("I live at 12 Oak Street")
     worker.run_once()
     assert one("select address from requests")["address"] == "12 Oak Street"
@@ -126,10 +126,20 @@ def test_answer_without_saving_is_sent_back_once(say, ai):
 
 
 def test_tool_syntax_never_reaches_the_customer(say, ai):
-    ai(*['save_details({"address": "12 Oak Street"})'] * 2)
+    ai(*['save_details({"address": "12 Oak Street"})'] * 5)
     say("I live at 12 Oak Street")
     worker.run_once()
-    assert visible() == [("system", text.NOTICES["handoff"]["en"])]
+    assert visible() == [("system", text.NOTICES["ai_down"]["en"])]
+    assert output_guard.check('ask_customer("Hi")') == "internal text"
+
+
+def test_tool_call_written_as_text_gets_another_chance(say, ai):
+    ai('save_details({"address": "12 Oak Street"})', [("save_details", {"address": "12 Oak Street"})],
+       ask("What day suits you?"))
+    say("I live at 12 Oak Street")
+    worker.run_once()
+    assert one("select address from requests")["address"] == "12 Oak Street"
+    assert visible() == [("ai", "What day suits you?")]
 
 
 def test_new_details_add_to_old_ones(say):
@@ -158,7 +168,7 @@ def test_details_are_locked_once_staff_quoted(say, ai):
 @pytest.mark.parametrize("script", [
     [llm.LLMError("quota")],
     [[("save_details", {"details": "x"})]] * 9,  # never answers: stopped after 5 rounds
-    ["", ""],
+    [""] * 5,
     [KeyError("odd output")],
 ])
 def test_llm_failure_tells_the_customer_and_hands_over(say, ai, script):

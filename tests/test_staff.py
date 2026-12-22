@@ -58,7 +58,7 @@ def test_whole_job_from_chat_to_confirmation(staff):
     said = [m["body"] for m in chat["messages"] if m["sender"] == "system"]
     assert said[-1].startswith("Your booking is confirmed. Bob") and sum("is confirmed" in b for b in said) == 1
     assert [a["actor"] for a in staff.get(f"/api/staff/requests/{rid}").json()["audit"]] == [
-        "staff Demo staff", "staff Demo staff", "contractor Bob", "staff Demo staff"]
+        "staff Demo", "staff Demo", "contractor Bob", "staff Demo"]
 
 
 def test_link_dies_when_the_job_goes_to_someone_else(staff, say):

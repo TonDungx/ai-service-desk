@@ -24,7 +24,7 @@ const T = {
     steps: { requested: "Request received", quoted: "Quote sent", approved: "Quote accepted", contractor_accepted: "Contractor found",
       confirmed: "Booking confirmed" } as Record<string, string>,
     end: { completed: "Job completed", paid: "Job completed and paid", disputed: "Being reviewed", cancelled: "Request cancelled" } as Record<string, string>,
-    staffLink: "Staff board", other: "Tiếng Việt",
+    staffLink: "Staff", other: "Tiếng Việt",
   },
   vi: {
     sheet: "Phiếu sửa chữa của bạn", nr: "Yêu cầu số", trade: "Loại công việc", address: "Địa chỉ", details: "Sự cố và thời gian thuận tiện",
@@ -39,7 +39,7 @@ const T = {
     steps: { requested: "Đã nhận yêu cầu", quoted: "Đã gửi báo giá", approved: "Đã đồng ý báo giá", contractor_accepted: "Đã có thợ nhận",
       confirmed: "Đã xác nhận lịch" } as Record<string, string>,
     end: { completed: "Đã làm xong", paid: "Đã làm xong và thanh toán", disputed: "Đang xem xét lại", cancelled: "Yêu cầu đã huỷ" } as Record<string, string>,
-    staffLink: "Trang nhân viên", other: "English",
+    staffLink: "Nhân viên", other: "English",
   },
 };
 const STEPS = ["requested", "quoted", "approved", "contractor_accepted", "confirmed"];
@@ -114,7 +114,6 @@ export default function CustomerPage() {
       {req?.status === "confirmed" && <p style={{ margin: "1rem 0 .5rem" }}><span className="stamp">{t.confirmed}</span></p>}
     </>
   );
-  const sheetTitle = <h2>{t.sheet}{req && <span className="soft"> {t.nr} {req.id}</span>}</h2>;
 
   return (
     <main className="customer">
@@ -126,10 +125,10 @@ export default function CustomerPage() {
         </div>
       </header>
 
-      {wide ? <aside className="sheet">{sheetTitle}{sheetBody}</aside> : (
+      {wide ? <aside className="sheet"><h2>{t.sheet}{req && <span className="soft"> {t.nr} {req.id}</span>}</h2>{sheetBody}</aside> : (
         <details className="sheet">
-          <summary><span style={{ display: "inline-block", verticalAlign: "top" }}>{sheetTitle}
-            {req && <span className="soft">{past || t.steps[req.status]}</span>}</span></summary>
+          <summary><div><h2>{t.sheet}</h2>
+            {req && <span className="soft">{t.nr} {req.id}: {past || t.steps[req.status]}</span>}</div></summary>
           {sheetBody}
         </details>
       )}

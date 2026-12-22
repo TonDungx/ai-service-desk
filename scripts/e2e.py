@@ -93,8 +93,10 @@ with sync_playwright() as p:
     shot(phone, "customer-375")
     say(phone, "Nhà tôi có mùi gas")
     expect(phone.get_by_text("Tình huống này có vẻ khẩn cấp")).to_be_visible()
-    phone.locator("summary").click()
     shot(phone, "customer-emergency-375")
+    phone.locator("summary").click()
+    expect(phone.locator(".sheet dd").first).to_be_visible()
+    shot(phone, "customer-sheet-375")
 
     phone_staff = page_for(browser, 375)
     phone_staff.goto(f"{WEB}/staff")

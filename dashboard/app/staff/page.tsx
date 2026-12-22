@@ -67,7 +67,7 @@ export default function StaffPage() {
       <header className="bar">
         <h1>Dispatch board</h1>
         <div className="row">
-          <span>{config?.llm === "simulated" ? "AI: simulated" : config?.llm === "off" ? "AI: not connected" : config ? `AI: ${config.llm}` : ""}</span>
+          <span>{config && `AI: ${{ ollama: "Ollama", gemini: "Gemini", simulated: "simulated", off: "not connected" }[config.llm]}`}</span>
           <button className="link" onClick={() => api("/staff/logout", {}).then(() => { setOpen(null); reloadList(); })}>Sign out</button>
         </div>
       </header>
@@ -87,7 +87,7 @@ export default function StaffPage() {
         ))}
       </nav>
       {open ? <Request key={open} id={open} label={label} close={() => setOpen(null)} changed={reloadList} />
-        : <p className="empty">Pick a request to read the chat, send a quote or confirm the booking.</p>}
+        : <p className="empty hint">Pick a request to read the chat, send a quote or confirm the booking.</p>}
     </main>
   );
 }
@@ -141,7 +141,7 @@ function Request({ id, label, close, changed }: { id: number; label: (c: Row["ch
         </div>
         <ul className="talk">
           {r.messages.map((m) => (
-            <li key={m.id} className={`msg ${m.held_reason ? "held" : m.sender === "customer" ? "" : m.sender === "system" ? "system" : "mine"}`}>
+            <li key={m.id} className={`msg ${m.held_reason === "handover note" ? "note" : m.held_reason ? "held" : m.sender === "customer" ? "" : m.sender === "system" ? "system" : "mine"}`}>
               <small>{m.held_reason === "handover note" ? "AI note for staff, not sent"
                 : m.held_reason ? `Held back, not sent (${m.held_reason})` : `${SENDER[m.sender]}, ${time(m.created_at)}`}</small>
               {!(m.photo_id && m.body === "[photo]") && <p>{m.body}</p>}

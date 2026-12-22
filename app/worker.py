@@ -13,8 +13,9 @@ from .settings import channel_mode, env
 log = logging.getLogger("desk")
 MAX_ROUNDS = 5
 MAX_ATTEMPTS = 3
-NUDGE = ("Not sent. First call save_details with every fact in the customer's last message (problem, address, time), "
-         "then call ask_customer. If that message has no new facts, call ask_customer again.")
+SAVE_ONLY = tools.TOOLS[:1]
+NUDGE = ("Before the customer gets an answer: call save_details with every fact in the customer's messages (problem, "
+         "address, preferred time) that is not saved yet. If there is none, write: none")
 CHANNELS = {"web": web, "whatsapp": whatsapp, "sms": sms}
 
 
@@ -23,47 +24,44 @@ def ask_ai(request: dict, history: list[dict], usage: dict | None = None) -> tup
     messages = prompt.build(request, history)
     said = " ".join(m["body"] for m in history if m["sender"] == "customer")
     deadline = time.monotonic() + float(env("LLM_TIMEOUT", "90"))
-    # Small models answer without saving, or write the tool call as text. Send the first such answer back once.
-    checked = False
+    # Small models often answer without saving what they were told, or write the tool call as text.
+    # So the first answer that comes without a save waits as a draft for one round that offers only save_details.
+    offered, draft, save_asked = tools.TOOLS, "", False
     for _ in range(MAX_ROUNDS):
         left = deadline - time.monotonic()
         if left <= 0:
             break
-        result = llm.chat(messages, tools.TOOLS, left)
+        result = llm.chat(messages, offered, left)
         if usage is not None:
             for k in ("tokens_in", "tokens_out"):
                 usage[k] = usage.get(k, 0) + result[k]
             usage["calls"] = usage.get("calls", 0) + 1
         reply = result["message"]
-        calls = reply.get("tool_calls") or []
-        if not calls:
-            written = (reply.get("content") or "").strip()
-            if checked and written:
-                return "reply", written
-            if checked:
-                raise llm.LLMError("empty answer")
-            checked = True
-            messages += [reply, {"role": "system", "content": NUDGE}]
-            continue
         messages.append(reply)
-        question = None
+        calls, question = reply.get("tool_calls") or [], ""
+        if not calls and offered is tools.TOOLS:
+            question = (reply.get("content") or "").strip()
         for call in calls:
             name, args = call["function"]["name"], call["function"].get("arguments") or {}
             if name == "save_details":
-                checked = True
-                output = tools.save_details(request["id"], args, said)
+                output, save_asked = tools.save_details(request["id"], args, said), True
             elif name == "escalate":
                 tools.escalate(request["id"], args)
                 return "escalated", ""
             elif name == "ask_customer" and str(args.get("question") or "").strip():
-                question = str(args["question"]).strip()
-                output = NUDGE
+                question, output = str(args["question"]).strip(), "Waiting."
             else:
                 output = f"There is no tool {name} with these arguments."
             messages.append({"role": "tool", "tool_name": name, "tool_call_id": call.get("id"), "content": output})
-        if question and checked:  # after the loop, so details saved in the same round are not lost
-            return "reply", question
-        checked = checked or bool(question)
+        if output_guard.check(question) != "internal text":
+            draft = question or draft
+        if save_asked and draft:
+            return "reply", draft
+        if save_asked:
+            offered = tools.TOOLS
+        else:
+            offered, save_asked = SAVE_ONLY, True
+            messages.append({"role": "system", "content": NUDGE})
     raise llm.LLMError("no answer within the round or time limit")
 
 
