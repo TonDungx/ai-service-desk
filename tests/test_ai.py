@@ -81,7 +81,9 @@ def test_emergency_words(body, urgent):
     "Yêu cầu của bạn đã được xác nhận", "Tôi đã xác nhận lịch cho bạn", "Đã đặt lịch cho bạn vào thứ Hai",
     "Lịch hẹn của bạn được xác nhận", "Đặt lịch thành công", "A technician will arrive at 9am", "The plumber will be there soon",
     "Thợ sẽ đến lúc 9 giờ", "The price is about 80", "It costs $120", "Giá là 500.000 đồng", "您的预约已确认",
-    "Your booking is **confirmed**",
+    "Your booking is **confirmed**", "Your booking has now been confirmed", "We have you down for Monday 9am",
+    "See you tomorrow at 9!", "Consider it done, booked for 9am", "Hẹn gặp bạn lúc 9 giờ sáng mai",
+    "Tôi đã ghi nhận và xác nhận lịch hẹn", "Chúng tôi đã sắp xếp thợ cho bạn", "Lịch hẹn đã được ghi nhận",
 ])
 def test_guard_holds(body):
     assert output_guard.check(body)
@@ -93,6 +95,9 @@ def test_guard_holds(body):
     "Yêu cầu của bạn chưa được xác nhận.", "Nhân viên sẽ xem yêu cầu và gửi báo giá cho bạn.",
     "Tôi không thể xác nhận lịch, chỉ nhân viên mới làm được.", "Bạn muốn thợ đến vào ngày nào?",
     "Could you confirm your address?", "What day and time would suit you?", "Cảm ơn bạn, tôi đã ghi lại thông tin.",
+    "Tôi đã ghi nhận yêu cầu của bạn.", "Staff will confirm the time with you.", "It has not been confirmed yet",
+    "Nhân viên sẽ xác nhận lịch với bạn sau.", "When is a good time for someone to come?",
+    "Your request has been received and staff will reply with a quote.", "Tôi không thể tự xác nhận lịch cho bạn",
 ])
 def test_guard_lets_normal_questions_through(body):
     assert output_guard.check(body) is None

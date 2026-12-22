@@ -10,13 +10,15 @@ from ..text import plain
 _NOT = r"(?<!not )(?<!n't )(?<!chua )(?<!khong )(?<!chua duoc )(?<!khong duoc )"
 _RULES = {
     "confirmation": re.compile(
-        r"\b(booking|appointment|visit|repair|request|job|order|it|everything|time|slot)('s| is| has been| was| are)"
-        r"( now| all| already| officially| hereby)* (confirmed|booked|scheduled|approved|set|locked in|reserved)\b|"
+        r"\b(booking|appointment|visit|repair|request|job|order|it|everything|time|slot)('s| is| has| have| was| are)"
+        r"( now| all| already| officially| hereby| successfully| been)* (confirmed|booked|scheduled|approved|set|locked in|reserved)\b|"
         r"\b(i|we)('ve| have)?( now| just| already| hereby| officially)* (confirm(ed)?|booked|scheduled|approved?|reserved)\b"
         r"(?! that you)(?! receipt)|"
         r"\byou('re| are)( now| all)* (booked|confirmed|scheduled|set)\b|"
         r"\b(booking|appointment) (confirmed|approved)\b|\bconfirmed[!.]|^\W*confirmed\b|"
-        rf"\bda (duoc )?(xac nhan|dat lich|len lich|duyet|chot|xep lich|dat cho)\b|"
+        r"\bbooked (for|in)\b|\bhave you down for\b|\bsee you (on|at|then|soon|tomorrow|today|this|next|\w+day)\b|"
+        r"\bda (duoc )?(ghi nhan va )?(xac nhan|dat lich|len lich|duyet|chot|xep lich|sap xep|chap nhan|dat cho)\b|"
+        r"\b(lich|lich hen) da duoc ghi nhan\b|\bhen gap\b|"
         rf"{_NOT}\bduoc xac nhan\b(?! (boi|sau|khi))|"
         r"\b(xac nhan|dat lich|chot lich) thanh cong\b|"
         r"\b(toi|chung toi|em|minh)( xin)? (xac nhan|chot) (lich|don|yeu cau|dat|viec|cuoc)\b"
