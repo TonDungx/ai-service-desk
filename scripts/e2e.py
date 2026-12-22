@@ -2,10 +2,14 @@
 
 python -m scripts.e2e      needs API :8103, worker, web :3103 and the model. Screenshots go to docs/screenshots.
 """
+import io
 import pathlib
 import re
+import subprocess
 import sys
+import uuid
 
+from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
 WEB = "http://127.0.0.1:3103"
@@ -135,6 +139,13 @@ with sync_playwright() as p:
     expect(phone.locator(".sheet dd").first).to_be_visible()
     shot(phone, "customer-sheet-375")
 
+    # A picture so thin that shrinking it used to leave nothing, and the message went out without it.
+    thin = io.BytesIO()
+    Image.new("RGB", (1, 6000), "red").save(thin, "PNG")
+    phone.locator("input[type=file]").set_input_files({"name": "thin.png", "mimeType": "image/png", "buffer": thin.getvalue()})
+    expect(phone.get_by_text("Đã đính kèm ảnh.")).to_be_visible()
+    phone.get_by_text("Bỏ ảnh").click()
+
     # Photo from the customer, reply from staff. The chat is with a person by now, so no AI is involved.
     phone.locator("input[type=file]").set_input_files(OUT / "contractor-375.png")
     expect(phone.get_by_text("Đã đính kèm ảnh.")).to_be_visible()
@@ -153,8 +164,15 @@ with sync_playwright() as p:
     expect(phone.get_by_text("Chào bạn, tôi gọi cho bạn ngay.")).to_be_visible()
     at_end(phone, "after the staff reply")
 
-    # A WhatsApp request from the demo data: delivery is simulated and says so. Then cancel it.
-    staff.locator(".list button", has_text="WhatsApp (simulated)").first.click()
+    # A new WhatsApp request, so that this can run any number of times: delivery is simulated and says so. Then cancel it.
+    subprocess.run([sys.executable, "-m", "scripts.simulate_webhook", "whatsapp", f"1555{uuid.uuid4().int % 10**7:07}",
+                    "My tap leaks at 4 Ash Street"], check=True)
+    number = staff.evaluate("fetch('/api/staff/requests').then(r => r.json())"
+                            ".then(all => Math.max(...all.filter(r => r.channel === 'whatsapp').map(r => r.id)))")
+    row = staff.locator(".list button", has=staff.locator("b .soft", has_text=re.compile(f"^{number}$")))
+    expect(row).to_contain_text("WhatsApp (simulated)")
+    row.click()
+    expect(staff.get_by_role("heading", name=f"Request {number}")).to_be_visible()
     staff.get_by_label("Reply to the customer").fill("Hello, is Tuesday still good?")
     staff.get_by_role("button", name="Send", exact=True).click()
     expect(staff.get_by_text("Delivery simulated")).to_be_visible()

@@ -12,13 +12,20 @@
   stricter after the second; the reply filter became stricter before the last).
 
 - Review fixes, each with a test in `tests/test_regressions.py`:
-  - Emergencies in any word order, spacing or accents; the whole message is checked, however long.
+  - Emergencies: the thing and what happens to it in either order, with or without accents, in the whole message however
+    long. This misses some; the README has the measured rates.
   - The reply filter holds statements about bookings, visits, times and prices by default, and a bare "yes" to a booking question.
   - An emergency is never refused by the daily limit. Production refuses to start when all visitors would share one limit.
   - A contractor needs a readable name, in the app and in the database; upgrading repairs older data.
   - A message can be sent before the page has finished loading. The chat follows new answers and photos.
   - Blank staff replies, outdated quotes, AI answers that arrive after staff acted, unusual characters, files that only
     pretend to be pictures, too large photos, Vietnamese without accents, secrets copied from this repository.
+- Second review, with tests in the same file and in `tests/test_emergency_rules.py`:
+  - The rule for a stuck elevator could never match. Shocks from any appliance count. A plain "no gas smell" does not.
+  - Photos with a huge number of pixels, JPEGs that repeat their scans, and giant requests are refused before they
+    cost memory or time. Over the daily limit an emergency keeps its words and loses its photo, and the customer is told.
+  - The AI asking for a person after staff gave the chat back is no longer lost.
+  - Very long thin photos can be attached. The walkthrough can run again without resetting the data.
 
 ## In progress
 - Nothing.

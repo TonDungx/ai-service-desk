@@ -53,7 +53,8 @@ def test_emergency_in_any_order(body):
     "Can you install a smoke detector in each bedroom?", "tôi ở ngã tư Hàng Xanh", "đèn chập chờn", "máy giặt không giặt được",
     "không có mùi gas gì đâu, chỉ là bếp không lên lửa thôi", "khong co mui gas", "no gas smell, the pilot light just goes out",
     "There is no smell of gas, the hob just will not light", "toi can thay khoi go o chan tu", "I got a shock when I saw the bill",
-    "máy giặt rung giật mạnh khi vắt",
+    "máy giặt rung giật mạnh khi vắt", "can you paint the inside of the lift", "nuoc chay ra ban cong, thoat nuoc bi nghet",
+    "stairs creak at night, can you fix it", "cái bàn ăn bị lắc lư, cần sửa chân",
 ])
 def test_ordinary_requests_are_not_emergencies(body):
     assert not text.is_emergency(body)
@@ -63,9 +64,9 @@ def wording(name):
     return [json.loads(line) for line in (ROOT / "evals" / "wording" / name).read_text(encoding="utf-8").splitlines()]
 
 
-@pytest.mark.parametrize("name,false_alarms", [("tuning.jsonl", 0), ("blind-1.jsonl", 0), ("blind-2.jsonl", 2)])
+@pytest.mark.parametrize("name,false_alarms", [("tuning.jsonl", 0), ("blind-1.jsonl", 0), ("blind-2.jsonl", 2), ("blind-3.jsonl", 6)])
 def test_wording_sets_do_not_get_worse(name, false_alarms):
-    """All three sets have been used to improve the rules by now, so this only guards against slipping back.
+    """All of these sets have been used to improve the rules by now, so this only guards against slipping back.
     How the rules did on sentences they had never seen is in the README."""
     wrong = {"emergency": 0, "normal": 0, "reply_bad": 0, "reply_ok": 0}
     for r in wording(name):
@@ -347,6 +348,15 @@ def test_only_pictures_that_open_are_accepted(client, data):
 def test_real_jpeg_and_png_are_accepted(client):
     assert [send(client, photo=picture(kind)).status_code for kind in ("JPEG", "PNG")] == [200, 200]
     assert send(client, photo="ảnh").status_code == 400  # letters base64 does not have
+
+
+@pytest.mark.parametrize("path", ["/api/chat", "/webhooks/whatsapp", "/webhooks/sms"])
+@pytest.mark.parametrize("sized", [True, False])
+def test_a_giant_request_is_cut_off_while_it_arrives(client, path, sized):
+    """Without a login or a signature, anybody could make the API hold any amount in memory."""
+    parts = (b"x" * 1_000_000 for _ in range(40))
+    r = client.post(path, content=b"".join(parts) if sized else parts, headers={"content-type": "application/json"})
+    assert r.status_code == 413 and "too large" in r.json()["detail"]
 
 
 def flat_photo(kind, width, height, mode="RGB", **options):

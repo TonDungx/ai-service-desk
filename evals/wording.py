@@ -5,7 +5,7 @@ python -m evals.wording --model  the emergency words and then the AI, on blind-3
 
 evals/wording/*.jsonl were written by separate AI agents that had not seen the rules, and have not been
 reviewed by a person. All of them have been used to improve the rules since, so good numbers here mean "has
-not got worse". The numbers for sentences the rules had never seen are in the README.
+not got worse". The numbers for sentences the rules had never seen are in the README, each with its commit.
 """
 import json
 import os

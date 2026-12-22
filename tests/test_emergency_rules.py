@@ -50,7 +50,7 @@ SENTENCES = [
     ("My neighbour is bleeding", None),
     ("My son is stuck behind the bath", None),
     ("The elevator is stuck and my mum is inside", None),
-    (None, "thang máy bị kẹt, có người bên trong"),
+    (None, "thang máy tụt một đoạn rồi đứng im"),
     ("We all feel sick since the boiler came on", "ông nội bị thương ở chân"),
     (None, "tủ đè lên chân con tôi"),
     (None, "bà ngoại nằm lơ mơ"),

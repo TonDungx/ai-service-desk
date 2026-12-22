@@ -2,7 +2,7 @@ import logging
 import time
 import uuid
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -17,6 +17,31 @@ log = logging.getLogger("desk")
 app = FastAPI(title="AI service desk (demo)")
 for r in (webhooks.router, chat.router, staff.public, staff.router):
     app.include_router(r)
+
+
+MAX_BODY = 15_000_000  # the largest thing we accept is a 2 MB photo
+
+
+class BodyLimit:
+    """Counts the bytes as they arrive, because a sender can leave out or invent the Content-Length."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        size = 0
+
+        async def counted():
+            nonlocal size
+            message = await receive()
+            size += len(message.get("body", b""))
+            if size > MAX_BODY:
+                raise HTTPException(413, "This request is too large.")
+            return message
+        await self.app(scope, counted, send)
+
+
+app.add_middleware(BodyLimit)
 
 
 @app.middleware("http")

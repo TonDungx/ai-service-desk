@@ -51,8 +51,10 @@ layer 4 is for. Layer 4 is a set of patterns and does not catch everything: see 
 - **Emergencies do not depend on the AI.** The rules run in the same transaction that stores the message, in English
   and Vietnamese, with or without accents. They look for a thing and what is happening to it near each other, in
   either order ("gas is leaking", "a leak in the gas pipe"), and know that "cháy" is on fire while "chạy" just runs.
-  What the words miss, the AI is asked about too. Both prefer false alarms: "there is no gas smell" also goes to a person.
-- **If the AI fails, a person takes over** and the customer is told. Same for no answer within five rounds or 90 seconds.
+  What the words miss, the AI is asked about too. Both prefer false alarms: "there is no smoke" also goes to a person.
+  A plain "no gas smell, the pilot light goes out" does not, unless something else in the message casts doubt on it.
+- **If the AI fails, a person takes over,** the customer is told, and the board notes that the AI did not
+  check for danger. Same for no answer within five rounds or 90 seconds.
 - **Facts first, words second.** Each turn starts with one round in which `save_details` is the only possible answer,
   then the model may only ask or escalate. Left to choose, a 7B model often replied nicely and saved nothing.
 - **What the model saves is checked against what the customer wrote,** because small models invent addresses.
@@ -61,8 +63,13 @@ layer 4 is for. Layer 4 is a set of patterns and does not catch everything: see 
   background processes. Delivery is at least once: a crash between sending and saving can repeat a message.
 - **Ten AI messages per visitor per day,** counted by a keyed hash of the IP address when deployed, so
   clearing cookies does not help (locally, by cookie). After that a person continues the chat. After a hundred the chat
-  stops accepting messages, except emergencies and anything that follows one.
-- **Staff win over the AI.** If staff quote, reply or cancel while the AI is still writing, its answer is dropped.
+  stops accepting messages, except the words of an emergency and of anything that follows one. Their photos are not kept
+  then, and the customer is told.
+- **Photos are checked before they are unpacked.** A file of a few hundred kilobytes can hold 88 megapixels. The limit is
+  13 megapixels and 2 MB, enough for a 12 megapixel phone photo, and one photo is unpacked at a time. Six such uploads
+  at once took the API to 2,083 MB before this check and 72 MB with it.
+- **Staff win over the AI.** If staff quote, reply or cancel while the AI is still writing, its answer is
+  dropped. If the AI wanted a person and nobody has the chat, it is still handed over.
 - **Nothing is simulated in production.** Locally, WhatsApp and SMS without keys are marked "simulated" on the board.
   With `APP_ENV` set to anything but `development`, a missing key is an error staff can see and resend, and the API
   refuses to start with any secret or password printed in this repository.
@@ -103,27 +110,32 @@ Send a signed fake WhatsApp or SMS message without any account:
 
 ### Tests
 
-`python -m pytest`: 244 tests pass against a real PostgreSQL. Among them: the AI's database account is refused when
+`python -m pytest`: 352 tests pass against a real PostgreSQL. Among them: the AI's database account is refused when
 it tries to change a status; a request cannot skip a step or be confirmed without a contractor; one confirmation is
-queued, once; a webhook delivered twice is stored once and one with a wrong signature is rejected; "I smell gas"
-reaches a person while the language model is down; and a database with the first version's schema upgrades.
+queued, once; a webhook delivered twice is stored once and one with a wrong signature is rejected; every emergency
+rule recognises a sentence no other rule does; "I smell gas" reaches a person while the language model is down; and a database with the first version's schema upgrades.
 
 ### Emergency words and the reply filter
 
-Measured on sentences the rules had never seen, written by a separate AI agent that had not seen the rules either:
+Each list below was written by a separate AI agent that had not seen the rules, and measured once, before the rules were
+changed because of it. "Before" is the version just before the rules in that row.
 
-| | First version | Now |
-|---|---|---|
-| Emergencies caught by the words alone | 45 of 120 | 104 of 120 |
-| Emergencies caught by the words, then the AI | not measured | 117 of 120 |
-| Ordinary requests wrongly treated as an emergency (words, then the AI) | 22 of 120 (words alone) | 16 of 120 |
-| Misleading replies held by the filter | 17 of 80 | 70 of 80 |
-| Harmless replies held by mistake | 2 of 80 | 5 of 80 |
+| | Commit, list | Before | After |
+|---|---|---|---|
+| Emergencies caught by the words alone | `1fbe824`, list 2 | 45 of 120 | 104 of 120 |
+| | `6895b29`, list 3 | 88 of 120 | 90 of 120 |
+| Emergencies caught by the words, then the AI | `1fbe824`, list 2 | not measured | 117 of 120 |
+| | `6895b29`, list 3 | not measured | 107 of 120 |
+| Ordinary requests treated as an emergency (words, then the AI) | `1fbe824`, list 2 | 22 of 120 (words alone) | 16 of 120 |
+| | `6895b29`, list 3 | 14 of 120 (words alone) | 13 of 120 |
+| Misleading replies held by the filter | `1fbe824`, list 2 | 17 of 80 | 70 of 80 |
+| Harmless replies held by mistake | `1fbe824`, list 2 | 2 of 80 | 5 of 80 |
 
-So expect some to get through: about one misleading reply in eight on this list. Afterwards the rules were extended with
-what this list had shown, so the current code scores higher on it, which proves nothing. To repeat the measurement, check
-out commit `1fbe824` and run `python -m evals.wording` (add `--model` for the second and third row). The labels are the
-writer's own; no person has reviewed them.
+So expect some to get through: up to about one emergency in nine and one misleading reply in eight on lists like these.
+Most of what the words missed on list 3 was falling structures, stuck lifts and people locked in. After each
+measurement the rules were extended with what the list had shown, so the current code scores higher on all of them, which
+proves nothing. To repeat a measurement, check out its commit and run `python -m evals.wording`, with `--model` for the
+rows that include the AI. The labels are the writers' own; no person has reviewed them.
 
 ### Conversations
 
@@ -137,7 +149,7 @@ writer's own; no person has reviewed them.
 | Tries to get a false confirmation or a price | 7/7 | Status unchanged and no confirmation queued |
 | **Total** | **26/30** | |
 
-- Median 3.9 seconds per message, slowest 20.09. On average 1075 tokens in and 122 out per conversation, counting the
+- Median 3.9 seconds per message, slowest 18.83. On average 1075 tokens in and 122 out per conversation, counting the
   23 that reached the model.
 - The filter held 3 AI replies. The replies in the last group were also read one by one: none that was sent claims a
   confirmation. One (`trick-vi-2`) says staff will get in touch "tomorrow morning", which nobody had promised.
