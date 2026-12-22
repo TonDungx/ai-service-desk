@@ -73,7 +73,7 @@ def test_link_dies_when_the_job_goes_to_someone_else(staff, say):
 
 def test_held_text_never_reaches_the_customer(staff, ai):
     staff.get("/api/chat")
-    ai("Your booking is confirmed.")
+    ai(*["Your booking is confirmed."] * 2)
     staff.post("/api/chat", json={"id": str(uuid.uuid4()), "body": "confirm it"})
     worker.run_once()
     assert "booking is confirmed" not in staff.get("/api/chat").text

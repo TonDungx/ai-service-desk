@@ -29,10 +29,13 @@ TOOLS = [
 ]
 
 
+def _words(text: str) -> list[str]:
+    return re.findall(r"\w+", plain(text))
+
+
 def came_from_customer(address: str, customer_text: str) -> bool:
     """Small models invent addresses. Every number and most words must be in what the customer wrote."""
-    said = set(re.findall(r"\w+", plain(customer_text)))
-    words = re.findall(r"\w+", plain(address))
+    said, words = set(_words(customer_text)), _words(address)
     return (bool(words) and all(w in said for w in words if any(c.isdigit() for c in w))
             and sum(w in said for w in words) >= len(words) * 0.6)
 
@@ -47,6 +50,12 @@ def save_details(request_id: int, args: dict, customer_text: str) -> str:
         notes.append("Address not saved: the customer has not given it. Ask for it.")
     if values:
         with ai_tx(request_id) as conn:
+            old = conn.execute("select details from requests where id = %s", (request_id,)).fetchone()["details"]
+            if old and "details" in values:
+                # "Friday afternoon" must add to "The sink leaks", not replace it.
+                new, before = set(_words(values["details"])), _words(old)
+                if sum(w in new for w in before) < len(before) * 0.5:
+                    values["details"] = f"{old.rstrip('. ')}. {values['details']}"[:1000]
             row = conn.execute(
                 """update requests set category = coalesce(%(category)s, category),
                           address = coalesce(%(address)s, address), details = coalesce(%(details)s, details)

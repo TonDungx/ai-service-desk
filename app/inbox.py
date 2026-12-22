@@ -19,6 +19,12 @@ def notice(conn, request_id: int, kind: str) -> None:
     add_message(conn, request_id, "system", text.NOTICES[kind][customer_language(conn, request_id)])
 
 
+def hand_over(conn, request_id: int, kind: str) -> None:
+    """Give the chat to staff and tell the customer why."""
+    conn.execute("update requests set human_takeover = true, needs_person = true where id = %s", (request_id,))
+    notice(conn, request_id, kind)
+
+
 def customer_language(conn, request_id: int) -> str:
     rows = conn.execute("select body from messages where request_id = %s and sender = 'customer'", (request_id,))
     return text.language(" ".join(r["body"] for r in rows))
@@ -61,18 +67,17 @@ def receive(channel: str, customer_ref: str, provider_id: str, body: str,
         # Keywords first, in this same transaction: this works even when the AI is down.
         takeover = req["human_takeover"]
         if text.is_emergency(body) and not (req["is_emergency"] and takeover):
-            conn.execute("update requests set is_emergency = true, human_takeover = true where id = %s", (rid,))
-            notice(conn, rid, "emergency")
+            conn.execute("update requests set is_emergency = true where id = %s", (rid,))
+            hand_over(conn, rid, "emergency")
             takeover = True
         elif not takeover and req["status"] != "requested":
             # Intake is over. "Yes, I accept the quote" needs somebody who can act on it.
-            conn.execute("update requests set human_takeover = true where id = %s", (rid,))
-            notice(conn, rid, "handoff")
+            hand_over(conn, rid, "handoff")
             takeover = True
         elif not takeover and messages_today(conn, req["viewer_key"]) > int(env("DAILY_MESSAGE_LIMIT", "10")):
-            conn.execute("update requests set human_takeover = true where id = %s", (rid,))
-            notice(conn, rid, "limit")
+            hand_over(conn, rid, "limit")
             takeover = True
         if takeover:  # a person has this chat, so there is nothing for the AI to do
             conn.execute("update messages set processed_at = now() where id = %s", (mid,))
+            conn.execute("update requests set needs_person = true where id = %s", (rid,))
     return rid

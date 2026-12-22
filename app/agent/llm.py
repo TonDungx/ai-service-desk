@@ -43,7 +43,7 @@ def _gemini(messages, tools, timeout):
                 contents.append({"role": "user", "parts": [part]})
         elif m["role"] == "assistant":
             # Replay Gemini's own parts untouched: they carry thought signatures it needs back.
-            contents.append({"role": "model", "parts": m.get("gemini_parts") or [{"text": m["content"]}]})
+            contents.append({"role": "model", "parts": m.get("gemini_parts") or [{"text": m.get("text") or m["content"]}]})
         else:
             contents.append({"role": "user", "parts": [{"text": m["content"]}]})
     r = httpx.post(

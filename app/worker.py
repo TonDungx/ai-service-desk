@@ -7,12 +7,14 @@ from .agent import llm, output_guard, prompt, tools
 from .channels import sms, web, whatsapp
 from .channels.base import SendError
 from .db import become_ai, pool, tx
-from .inbox import customer_language, notice
+from .inbox import customer_language, hand_over
 from .settings import channel_mode, env
 
 log = logging.getLogger("desk")
 MAX_ROUNDS = 5
 MAX_ATTEMPTS = 3
+NUDGE = ("Not sent. First call save_details with every fact in the customer's last message (problem, address, time), "
+         "then call ask_customer. If that message has no new facts, call ask_customer again.")
 CHANNELS = {"web": web, "whatsapp": whatsapp, "sms": sms}
 
 
@@ -21,6 +23,8 @@ def ask_ai(request: dict, history: list[dict], usage: dict | None = None) -> tup
     messages = prompt.build(request, history)
     said = " ".join(m["body"] for m in history if m["sender"] == "customer")
     deadline = time.monotonic() + float(env("LLM_TIMEOUT", "90"))
+    # Small models answer without saving, or write the tool call as text. Send the first such answer back once.
+    checked = False
     for _ in range(MAX_ROUNDS):
         left = deadline - time.monotonic()
         if left <= 0:
@@ -33,26 +37,33 @@ def ask_ai(request: dict, history: list[dict], usage: dict | None = None) -> tup
         reply = result["message"]
         calls = reply.get("tool_calls") or []
         if not calls:
-            if (reply.get("content") or "").strip():
-                return "reply", reply["content"].strip()
-            raise llm.LLMError("empty answer")
+            written = (reply.get("content") or "").strip()
+            if checked and written:
+                return "reply", written
+            if checked:
+                raise llm.LLMError("empty answer")
+            checked = True
+            messages += [reply, {"role": "system", "content": NUDGE}]
+            continue
         messages.append(reply)
         question = None
         for call in calls:
             name, args = call["function"]["name"], call["function"].get("arguments") or {}
             if name == "save_details":
+                checked = True
                 output = tools.save_details(request["id"], args, said)
             elif name == "escalate":
                 tools.escalate(request["id"], args)
                 return "escalated", ""
             elif name == "ask_customer" and str(args.get("question") or "").strip():
                 question = str(args["question"]).strip()
-                continue
+                output = NUDGE
             else:
                 output = f"There is no tool {name} with these arguments."
             messages.append({"role": "tool", "tool_name": name, "tool_call_id": call.get("id"), "content": output})
-        if question:  # after the loop, so details saved in the same round are not lost
+        if question and checked:  # after the loop, so details saved in the same round are not lost
             return "reply", question
+        checked = checked or bool(question)
     raise llm.LLMError("no answer within the round or time limit")
 
 
@@ -99,21 +110,19 @@ def _answer(request_id: int, usage: dict | None) -> None:
             return
         if outcome == "escalated":
             now = conn.execute("select is_emergency from requests where id = %s", (request_id,)).fetchone()
-            notice(conn, request_id, "emergency" if now["is_emergency"] else "handoff")
+            hand_over(conn, request_id, "emergency" if now["is_emergency"] else "handoff")
             return
         if taken:  # a person stepped in while the AI was thinking: let them do the talking
             return
-        if outcome == "ai_down" or held:
-            conn.execute("update requests set human_takeover = true where id = %s", (request_id,))
         if outcome == "ai_down":
-            notice(conn, request_id, "ai_down")
+            hand_over(conn, request_id, "ai_down")
             return
         become_ai(conn, request_id)
         mid = conn.execute("insert into messages (request_id, sender, body, held_reason) values (%s, 'ai', %s, %s) "
                            "returning id", (request_id, reply[:2000], held)).fetchone()["id"]
         conn.execute("reset role")
         if held:
-            notice(conn, request_id, "handoff")
+            hand_over(conn, request_id, "handoff")
         else:
             conn.execute("insert into outbox (request_id, template, message_id) values (%s, 'message', %s)",
                          (request_id, mid))

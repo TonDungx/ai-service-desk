@@ -57,15 +57,10 @@ def logout(response: Response):
 def list_requests():
     with tx() as conn:
         return conn.execute(
-            """select r.id, r.channel, r.category, r.address, r.is_emergency, r.human_takeover, r.status, r.created_at,
+            """select r.id, r.channel, r.category, r.address, r.is_emergency, r.human_takeover, r.needs_person, r.status, r.created_at,
                       m.body as last_body, m.created_at as last_at,
                       exists (select 1 from outbox o where o.request_id = r.id and o.sent_at is null
-                              and o.attempts > 0) as send_failed,
-                      r.human_takeover and r.status not in ('paid','cancelled') and
-                        (select max(created_at) from messages where request_id = r.id and sender = 'customer') >
-                        coalesce(greatest(
-                          (select max(created_at) from messages where request_id = r.id and sender = 'staff'),
-                          (select max(at) from audit_log where request_id = r.id)), '-infinity') as needs_person
+                              and o.attempts > 0) as send_failed
                from requests r
                left join lateral (select body, created_at from messages
                                   where request_id = r.id and held_reason is null order by id desc limit 1) m on true
@@ -113,6 +108,7 @@ def change(rid: int, name: str, sql: str, params: tuple, refused: str, then=None
         with tx(f"staff {name}") as conn:
             if not conn.execute(sql, (*params, rid)).fetchone():
                 raise HTTPException(409, refused)
+            conn.execute("update requests set needs_person = false where id = %s", (rid,))
             if then:
                 then(conn)
     except psycopg.errors.RaiseException as e:
@@ -179,6 +175,11 @@ def set_status(rid: int, body: Status, name: str = Depends(staff_name)):
 
 
 @router.post("/outbox/{oid}/retry")
-def retry(oid: int, name: str = Depends(staff_name)):
-    return change(oid, name, "update outbox set attempts = 0 where id = %s and sent_at is null returning id", (),
-                  "This message was already sent.")
+def retry(oid: int):
+    with tx() as conn:
+        if not conn.execute("update outbox set attempts = 0 where id = %s and sent_at is null returning id",
+                            (oid,)).fetchone():
+            raise HTTPException(409, "This message was already sent.")
+    if flag("INLINE_WORKER"):
+        worker.run_once()
+    return {"ok": True}

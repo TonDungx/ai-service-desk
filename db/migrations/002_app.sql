@@ -1,6 +1,7 @@
 -- What the running app needs on top of the spec's schema.
 alter table requests
   add column viewer_key text,                       -- who to count for the daily limit
+  add column needs_person boolean not null default false,  -- waiting for staff; any staff action clears it
   add column created_at timestamptz not null default now();
 alter table messages
   add column held_reason text,                      -- set = staff only, never shown or sent to the customer
