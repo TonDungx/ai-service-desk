@@ -100,6 +100,31 @@ with sync_playwright() as p:
     expect(phone.locator(".sheet dd").first).to_be_visible()
     shot(phone, "customer-sheet-375")
 
+    # Photo from the customer, reply from staff. The chat is with a person by now, so no AI is involved.
+    phone.locator("input[type=file]").set_input_files(OUT / "contractor-375.png")
+    expect(phone.get_by_text("Đã đính kèm ảnh.")).to_be_visible()
+    phone.locator("form.compose .btn.main").click()
+    photo = phone.locator(".msg img")
+    expect(photo).to_be_visible()
+    assert photo.evaluate("i => i.complete && i.naturalWidth > 0 || new Promise(r => i.onload = () => r(true))")
+    phone.get_by_role("button", name="English").click()
+    expect(phone.get_by_text("Your job sheet")).to_be_visible()
+
+    staff.locator(".list button", has_text="[photo]").click()
+    expect(staff.get_by_alt_text("Photo from the customer")).to_be_visible()
+    staff.get_by_label("Reply to the customer").fill("Chào bạn, tôi gọi cho bạn ngay.")
+    staff.get_by_role("button", name="Send", exact=True).click()
+    expect(phone.get_by_text("Chào bạn, tôi gọi cho bạn ngay.")).to_be_visible()
+
+    # A WhatsApp request from the demo data: delivery is simulated and says so. Then cancel it.
+    staff.locator(".list button", has_text="WhatsApp (simulated)").first.click()
+    staff.get_by_label("Reply to the customer").fill("Hello, is Tuesday still good?")
+    staff.get_by_role("button", name="Send", exact=True).click()
+    expect(staff.get_by_text("Delivery simulated")).to_be_visible()
+    staff.once("dialog", lambda d: d.accept())
+    staff.get_by_role("button", name="Cancel request").click()
+    expect(staff.get_by_role("heading", name="Cancelled")).to_be_visible()
+
     phone_staff = page_for(browser, 375)
     phone_staff.goto(f"{WEB}/staff")
     phone_staff.get_by_text("Enter the demo as staff").click()
