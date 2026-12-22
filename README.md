@@ -74,7 +74,7 @@ layer 4 is for. Layer 4 is a set of patterns and does not catch everything: see 
 - **Photos never hold up an emergency.** The words are stored and the alarm raised before the photo is opened. When too
   many photos arrive at once, messages are kept, photos are not, and the customer is asked to send them again. With 60
   uploads built to be slow, the longest wait of an emergency text fell from 34.3 to about 1 second. With 60 ordinary
-  12 megapixel photos of 1.7 MB at once it was 1.4 to 2.2 seconds, about the same as before: receiving them takes that long.
+  12 megapixel photos of 1.7 MB at once it was 1.4 to 2.2 seconds, about the same as before (1.7).
 - **Staff win over the AI.** If staff quote, reply or cancel while the AI is still writing, its answer is
   dropped. If the AI wanted a person and nobody has the chat, it is still handed over. A reply
   that promises a person ("I'll pass this to our staff") also brings one, when the model forgot to call the tool.
