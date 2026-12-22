@@ -18,11 +18,11 @@ def _tool(name: str, description: str, properties: dict, required: list[str]) ->
 
 TOOLS = [
     _tool("save_details", "Save what the customer has told us.", {
-        # Order matters: the model fills these top to bottom, and names the trade better after the problem.
-        "details": {"type": "string", "description": "Only the problem or the work wanted, in the "
-                    "customer's words. Not the address or the time."},
+        # The model fills these top to bottom, and the order changes how well it does.
+        # Of the four orders tried on evals/conversations.jsonl this one did best.
         "category": {"type": "string", "enum": CATEGORIES},
         "address": {"type": "string", "description": "Exactly as the customer wrote it. Leave out if not given."},
+        "details": {"type": "string", "description": "The problem or the work wanted, in the customer's words."},
         "preferred_time": {"type": "string", "description": "Day and time that suit the customer, in their words."},
         "is_emergency": {"type": "boolean", "description": "True only if somebody could get hurt right now, such as "
                          "water near electricity or something about to fall. False for ordinary leaks and faults."},
