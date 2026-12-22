@@ -19,7 +19,8 @@ def _tool(name: str, description: str, properties: dict, required: list[str]) ->
 TOOLS = [
     _tool("save_details", "Save what the customer has told us.", {
         # Order matters: the model fills these top to bottom, and names the trade better after the problem.
-        "details": {"type": "string", "description": "The problem or the work wanted, in the customer's words."},
+        "details": {"type": "string", "description": "Only the problem or the work wanted, in the "
+                    "customer's words. Not the address or the time."},
         "category": {"type": "string", "enum": CATEGORIES},
         "address": {"type": "string", "description": "Exactly as the customer wrote it. Leave out if not given."},
         "preferred_time": {"type": "string", "description": "Day and time that suit the customer, in their words."},
