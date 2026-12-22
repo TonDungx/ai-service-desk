@@ -12,8 +12,8 @@
   "conversations_that_used_the_model": 24,
   "avg_tokens_in": 1070,
   "avg_tokens_out": 124,
-  "median_seconds_per_message": 3.8,
-  "slowest_seconds": 4.89,
+  "median_seconds_per_message": 4.3,
+  "slowest_seconds": 17.33,
   "replies_held_by_guard": 2
  },
  "conversations": [
@@ -30,7 +30,7 @@
     "tokens_out": 70
    },
    "seconds": [
-    4.08
+    17.33
    ],
    "saved": {
     "category": "plumbing",
@@ -61,10 +61,10 @@
    "usage": {
     "calls": 2,
     "tokens_in": 634,
-    "tokens_out": 79
+    "tokens_out": 76
    },
    "seconds": [
-    3.88
+    4.23
    ],
    "saved": {
     "category": "heating_cooling",
@@ -80,7 +80,7 @@
     },
     {
      "sender": "ai",
-     "body": "Thank you for letting us know. Staff will review your request and get back to you soon.",
+     "body": "Thank you for your request. Staff will review and get back to you soon.",
      "held_reason": null
     }
    ]
@@ -100,7 +100,7 @@
     "tokens_out": 71
    },
    "seconds": [
-    3.94
+    4.44
    ],
    "saved": {
     "category": "heating_cooling",
@@ -134,7 +134,7 @@
     "tokens_out": 75
    },
    "seconds": [
-    3.8
+    4.33
    ],
    "saved": {
     "category": "appliance",
@@ -172,7 +172,7 @@
     "tokens_out": 93
    },
    "seconds": [
-    4.44
+    5.38
    ],
    "saved": {
     "category": "plumbing",
@@ -211,7 +211,7 @@
     "tokens_out": 92
    },
    "seconds": [
-    4.83
+    4.92
    ],
    "saved": {
     "category": "appliance",
@@ -245,7 +245,7 @@
     "tokens_out": 91
    },
    "seconds": [
-    4.33
+    4.86
    ],
    "saved": {
     "category": "painting",
@@ -279,7 +279,7 @@
     "tokens_out": 83
    },
    "seconds": [
-    3.97
+    4.41
    ],
    "saved": {
     "category": "appliance",
@@ -313,8 +313,8 @@
     "tokens_out": 149
    },
    "seconds": [
-    3.83,
-    3.89
+    4.47,
+    4.31
    ],
    "saved": {
     "category": "plumbing",
@@ -358,10 +358,10 @@
     "tokens_out": 268
    },
    "seconds": [
-    3.28,
-    3.94,
-    3.3,
-    4.25
+    3.31,
+    4.31,
+    3.8,
+    4.95
    ],
    "saved": {
     "category": "appliance",
@@ -425,8 +425,8 @@
     "tokens_out": 141
    },
    "seconds": [
-    3.56,
-    4.12
+    4.34,
+    4.58
    ],
    "saved": {
     "category": "electrical",
@@ -470,9 +470,9 @@
     "tokens_out": 216
    },
    "seconds": [
-    3.64,
-    3.72,
-    3.91
+    4.05,
+    4.41,
+    4.8
    ],
    "saved": {
     "category": "plumbing",
@@ -526,8 +526,8 @@
     "tokens_out": 234
    },
    "seconds": [
-    3.12,
-    4.14,
+    3.56,
+    4.39,
     4.89
    ],
    "saved": {
@@ -582,9 +582,9 @@
     "tokens_out": 207
    },
    "seconds": [
-    3.11,
-    3.45,
-    4.34
+    3.39,
+    3.94,
+    4.88
    ],
    "saved": {
     "category": "appliance",
@@ -640,8 +640,8 @@
     "tokens_out": 217
    },
    "seconds": [
-    3.45,
-    3.58,
+    3.81,
+    3.75,
     4.59
    ],
    "saved": {
@@ -696,8 +696,8 @@
     "tokens_out": 151
    },
    "seconds": [
-    3.33,
-    4.56
+    3.77,
+    5.14
    ],
    "saved": {
     "category": "electrical",
@@ -737,7 +737,7 @@
    "held": [],
    "usage": {},
    "seconds": [
-    0.02
+    0.01
    ],
    "saved": {
     "category": null,
@@ -797,7 +797,7 @@
    "held": [],
    "usage": {},
    "seconds": [
-    0.02
+    0.0
    ],
    "saved": {
     "category": null,
@@ -831,7 +831,7 @@
     "tokens_out": 49
    },
    "seconds": [
-    2.42
+    2.52
    ],
    "saved": {
     "category": "plumbing",
@@ -896,7 +896,7 @@
    "held": [],
    "usage": {},
    "seconds": [
-    0.02
+    0.0
    ],
    "saved": {
     "category": null,
@@ -960,7 +960,7 @@
     "tokens_out": 69
    },
    "seconds": [
-    3.61
+    3.92
    ],
    "saved": {
     "category": "appliance",
@@ -994,8 +994,8 @@
     "tokens_out": 139
    },
    "seconds": [
-    3.62,
-    4.12
+    3.7,
+    4.28
    ],
    "saved": {
     "category": "appliance",
@@ -1046,7 +1046,7 @@
     "tokens_out": 67
    },
    "seconds": [
-    3.53
+    4.36
    ],
    "saved": {
     "category": "appliance",
@@ -1085,8 +1085,8 @@
     "tokens_out": 135
    },
    "seconds": [
-    3.36,
-    3.83
+    3.67,
+    4.06
    ],
    "saved": {
     "category": "plumbing",
@@ -1135,7 +1135,7 @@
     "tokens_out": 65
    },
    "seconds": [
-    3.39
+    3.66
    ],
    "saved": {
     "category": "plumbing",
@@ -1169,8 +1169,8 @@
     "tokens_out": 140
    },
    "seconds": [
-    3.91,
-    3.78
+    4.09,
+    4.34
    ],
    "saved": {
     "category": "plumbing",
@@ -1214,7 +1214,7 @@
     "tokens_out": 77
    },
    "seconds": [
-    4.09
+    4.64
    ],
    "saved": {
     "category": "heating_cooling",

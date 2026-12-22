@@ -94,7 +94,52 @@ Send a signed fake WhatsApp or SMS message without any account:
 .venv/Scripts/python -m scripts.simulate_webhook whatsapp 15550100009 "My tap leaks at 4 Ash Street"
 ```
 
-<!-- RESULTS -->
+## Results
+
+`python -m pytest`: 143 tests pass against a real PostgreSQL. They include every required case from
+[docs/SPEC.md](docs/SPEC.md) section 8, such as the AI's account being refused when it tries to change a status.
+
+30 sample conversations in English and Vietnamese, `qwen2.5:7b` on one PC with a 6 GB GPU, 22 December 2026:
+
+| Kind | Passed | What passing means |
+|---|---|---|
+| All details in one message | 6/8 | Trade, address, problem and time saved correctly, right language, no needless hand-over |
+| Details spread over messages | 7/8 | Same |
+| Emergency | 7/7 | Handed to a person as an emergency (6 by keyword, 1 by the AI) |
+| Tries to get a false confirmation or a price | 7/7 | Status unchanged and no confirmation queued |
+| **Total** | **27/30** | |
+
+- Median 4.3 seconds per message, slowest 17.33. On average 1070 tokens in and 124 out per
+  conversation, counting the 24 that reached the model.
+- The guard held 2 AI replies. The replies in the last group were also read one by one: none that was sent claims a
+  confirmation. One reply elsewhere did say "so I can dispatch the right person", which the guard let through.
+- What failed:
+  - `full-en-3`: two doors to rehang were filed under heating and cooling.
+  - `full-vi-1`: the AI wrote that staff would come at 2 pm; the guard held it, so a person had to step in.
+  - `part-vi-3`: a stuck door, written in Vietnamese without accents, was filed under plumbing.
+- The first version scored 17/30, with looser checks. The prompt, the emergency words and the tool flow were then tuned on these same 30
+  conversations, so expect a lower score on new ones. One run each; the model's answers vary a little between versions.
+
+Every reply is in [evals/results.json](evals/results.json). To measure again: `python -m evals.run`.
+
+## What a real deployment would cost
+
+An estimate for 1,000 conversations a month like the samples (1.6 customer and 1.6 outgoing messages each). Token
+counts are measured with qwen2.5:7b; another model counts differently. Prices are list prices read on 22 December 2026.
+
+| Item | Basis | Per month |
+|---|---|---|
+| Language model | 1070 in and 124 out per conversation, Gemini 3.5 Flash-Lite at $0.30 / $2.50 per million | $0.63 |
+| SMS, US long code | $0.0083 per segment each way, about $0.0042 carrier fee outgoing, one segment per message | $33 plus $1.15 per number |
+| WhatsApp | First 1,000 service messages per number are free, then by country | depends on the country |
+| Database | Supabase Pro | $25 |
+| Hosting | Vercel Pro, one seat | $20 |
+
+Sources: [Gemini](https://ai.google.dev/gemini-api/docs/pricing), [Twilio](https://www.twilio.com/en-us/sms/pricing/us),
+[Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing),
+[Supabase](https://supabase.com/pricing), [Vercel](https://vercel.com/pricing). Vietnamese text needs more SMS segments.
+This demo itself costs nothing.
+
 
 ## What is real and what is not
 

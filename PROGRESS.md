@@ -7,11 +7,16 @@
 - Browser walkthrough in Chrome at 1440px and 375px: passes (`python -m scripts.e2e`).
 - `docker compose up --build`: builds, starts, answers one message through the web port.
 
+- Step 3, the 30 conversations: 27/30 on commit 4bb0cc1. Earlier versions: 17, 26, 24, 27, 23 (checks became stricter
+  after the second).
+
 ## In progress
-- Step 3: the 30 conversations. First run 17/30; the tool loop was changed because of it, second run pending.
+- Nothing.
 
 ## Left
-- README numbers. Later steps from the spec (real WhatsApp, Twilio, Vercel) need accounts.
+- Not run for real: Gemini, WhatsApp and Twilio sending. They need keys.
+- Steps 4 to 6 from the spec: real WhatsApp number, Twilio trial, Vercel with GitHub Actions and a daily data reset.
+- Known weak spot: the 7B model files some jobs under the wrong trade. Staff see the customer's words next to it.
 
 ## Run again
 ```
