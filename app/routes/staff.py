@@ -39,7 +39,7 @@ class Login(BaseModel):
     password: Text
 
 
-# ponytail: one shared password, no lockout. Use real accounts (Supabase Auth) before real customers.
+# One shared password and no lockout, which is enough for a demo. Use real accounts (Supabase Auth) before real customers.
 @public.post("/login")
 def login(body: Login, response: Response):
     expected = env("STAFF_PASSWORD")

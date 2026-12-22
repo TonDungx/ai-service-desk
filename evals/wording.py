@@ -1,9 +1,9 @@
 """How often the emergency words and the reply guard are right, on lists of sentences. No model, no database.
 
 python -m evals.wording          add -v to print every sentence they get wrong
-python -m evals.wording --model  the emergency words and then the AI, on blind-2 (about ten minutes, uses TEST_DATABASE_URL)
+python -m evals.wording --model  the emergency words and then the AI, on blind-3 (about ten minutes, uses TEST_DATABASE_URL)
 
-evals/wording/*.jsonl were written by two separate AI agents that had not seen the rules, and have not been
+evals/wording/*.jsonl were written by separate AI agents that had not seen the rules, and have not been
 reviewed by a person. All of them have been used to improve the rules since, so good numbers here mean "has
 not got worse". The numbers for sentences the rules had never seen are in the README.
 """
@@ -27,7 +27,7 @@ def with_model() -> None:
     from db.migrate import migrate
     migrate(os.environ["DATABASE_URL"])
     count = {}
-    for line in (pathlib.Path(__file__).parent / "wording" / "blind-2.jsonl").read_text(encoding="utf-8").splitlines():
+    for line in (pathlib.Path(__file__).parent / "wording" / "blind-3.jsonl").read_text(encoding="utf-8").splitlines():
         r = json.loads(line)
         if "asked" in r:
             continue
@@ -55,7 +55,7 @@ def main() -> None:
             caught[r["set"]] += found
             if found != SHOULD_CATCH[r["set"]] and "-v" in sys.argv:
                 print("  wrong:", r["set"], "|", r["text"].replace("\n", " / "))
-        print(path.name, *(f"{k} {caught[k]}/{total[k]}" for k in SHOULD_CATCH), sep="   ")
+        print(path.name, *(f"{k} {caught[k]}/{total[k]}" for k in SHOULD_CATCH if total[k]), sep="   ")
 
 
 if __name__ == "__main__":

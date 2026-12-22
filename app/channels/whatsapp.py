@@ -25,7 +25,7 @@ def parse(raw_body: bytes) -> list[Incoming]:
         for change in entry.get("changes", []):
             for m in change.get("value", {}).get("messages", []):
                 media = m.get(m["type"]) or {}
-                # ponytail: media is noted, not downloaded. Fetch it by id once a real number is connected.
+                # Media is noted, not downloaded. When that is added, check each file with chat.check_photo.
                 body = media.get("body") or f"[{m['type']}] {media.get('caption', '')}".strip()
                 out.append(Incoming(m["from"], m["id"], body))
     return out

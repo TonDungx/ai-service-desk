@@ -55,7 +55,7 @@ def talk(request: dict, history: list[dict]) -> list[dict]:
         language='Vietnamese (tiếng Việt), saying "bạn" to the customer' if vietnamese else "English",
         next=f'{step}. For example: "{viet if vietnamese else english}"',
         **{k: request[k] or "(missing)" for k in FIELDS})
-    # ponytail: last 20 messages fit num_ctx; summarise older ones if chats get longer.
+    # The last 20 messages fit num_ctx. Summarise older ones if chats get longer.
     # Earlier replies are shown as the tool calls they were. Shown as plain text, a small model
     # copies that and stops using the tools. `text` is for providers that want the words instead.
     return [{"role": "system", "content": system}] + [

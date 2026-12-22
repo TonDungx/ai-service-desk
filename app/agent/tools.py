@@ -1,7 +1,7 @@
 """The AI's three tools. None of them can confirm or price anything, and none takes a request id."""
 import re
 
-from ..db import ai_tx
+from ..db import ai_tx, become_ai
 from ..text import plain
 
 CATEGORIES = ["plumbing", "electrical", "heating_cooling", "appliance", "carpentry", "painting", "cleaning", "other"]
@@ -66,9 +66,20 @@ def save_details(request_id: int, args: dict, customer_text: str) -> None:
             {**dict.fromkeys(FIELDS), **values, "id": request_id})
 
 
-def escalate(request_id: int, args: dict) -> None:
-    with ai_tx(request_id) as conn:
-        conn.execute("update requests set human_takeover = true, is_emergency = is_emergency or %s where id = %s",
-                     (args.get("is_emergency") in (True, "true", "True"), request_id))
-        conn.execute("insert into messages (request_id, sender, body, held_reason) values (%s, 'ai', %s, 'handover note')",
-                     (request_id, str(args.get("reason") or "No reason given")[:1000]))
+def is_danger(args: dict) -> bool:
+    return args.get("is_emergency") in (True, "true", "True")
+
+
+def escalate(conn, request_id: int, args: dict) -> None:
+    """Runs in the transaction that also tells the customer, so that neither can happen without the other."""
+    become_ai(conn, request_id)
+    conn.execute("update requests set human_takeover = true, is_emergency = is_emergency or %s where id = %s",
+                 (is_danger(args), request_id))
+    note(conn, request_id, str(args.get("reason") or "No reason given")[:1000])
+    conn.execute("reset role")
+
+
+def note(conn, request_id: int, words: str) -> None:
+    """Only staff see this."""
+    conn.execute("insert into messages (request_id, sender, body, held_reason) values (%s, 'ai', %s, 'handover note')",
+                 (request_id, words))

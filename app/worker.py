@@ -8,7 +8,7 @@ from .agent import llm, output_guard, prompt, tools
 from .channels import sms, web, whatsapp
 from .channels.base import SendError
 from .db import become_ai, pool, tx
-from .inbox import customer_language, hand_over
+from .inbox import CLOSED, customer_language, hand_over
 from .settings import channel_mode, env
 
 log = logging.getLogger("desk")
@@ -17,8 +17,8 @@ MAX_ATTEMPTS = 3
 CHANNELS = {"web": web, "whatsapp": whatsapp, "sms": sms}
 
 
-def ask_ai(request: dict, history: list[dict], usage: dict | None = None) -> tuple[str, str]:
-    """One AI turn. Returns ('reply', text) or ('escalated', ''). Raises LLMError.
+def ask_ai(request: dict, history: list[dict], usage: dict | None = None) -> tuple[str, str | dict]:
+    """One AI turn. Returns ('reply', text) or ('escalated', the arguments of the call). Raises LLMError.
 
     First round: record the facts, with save_details as the only choice, because a small model that may
     choose often forgets. Later rounds: ask_customer or escalate, knowing what is saved and what is missing.
@@ -41,8 +41,7 @@ def ask_ai(request: dict, history: list[dict], usage: dict | None = None) -> tup
             facts = call["function"].get("arguments") or {}
             tools.save_details(request["id"], facts, prompt.said(history))
             if facts.get("is_emergency") is True:
-                tools.escalate(request["id"], {"reason": facts.get("details") or "Danger", "is_emergency": True})
-                return "escalated", ""
+                return "escalated", {"reason": facts.get("details") or "Danger", "is_emergency": True}
     with tx() as conn:
         request = conn.execute("select * from requests where id = %s", (request["id"],)).fetchone()
 
@@ -55,18 +54,16 @@ def ask_ai(request: dict, history: list[dict], usage: dict | None = None) -> tup
         for call in calls:
             name, args = call["function"]["name"], call["function"].get("arguments") or {}
             if name == "escalate":
-                tools.escalate(request["id"], args)
-                return "escalated", ""
+                return "escalated", args
             if name == "ask_customer":
                 said.append(str(args.get("question") or "").strip())
             messages.append({"role": "tool", "tool_name": name, "tool_call_id": call.get("id"), "content": "Not sent."})
         # The model sometimes writes the escalate call as text. A person is always a safe outcome, so honour it.
         written = re.match(r"\W*escalate\W*[({]", said[0]) if said and not calls else None
         if written:
-            tools.escalate(request["id"], {
+            return "escalated", {
                 "reason": (re.search(r'"reason":\s*"([^"]+)', said[0]) or [None, "The assistant asked for a person"])[1],
-                "is_emergency": bool(re.search(r'"is_emergency":\s*true', said[0], re.I))})
-            return "escalated", ""
+                "is_emergency": bool(re.search(r'"is_emergency":\s*true', said[0], re.I))}
         # Any other tool syntax written as text is not an answer. Plain text is.
         said = [t for t in said if t and output_guard.check(t) != "internal text"]
         if said:
@@ -114,23 +111,29 @@ def _answer(request_id: int, usage: dict | None) -> None:
     with tx() as conn:
         now = conn.execute("select * from requests where id = %s for update", (request_id,)).fetchone()
         staff_acted = now["staff_actions"] != request["staff_actions"]
-        if staff_acted and not now["human_takeover"] and now["status"] == "requested":
+        with_ai = not now["human_takeover"]
+        if staff_acted and with_ai and now["status"] == "requested" and outcome != "escalated":
             return  # staff took the chat and gave it back: the messages keep waiting for a fresh answer
         conn.execute("update messages set processed_at = now() where id = any(%s)", (waiting,))
         if outcome == "skip":
             return
         if outcome == "escalated":
+            tools.escalate(conn, request_id, reply)
             # The customer may have heard it already, from the keyword check on a message sent meanwhile.
             told = conn.execute("select 1 from messages where request_id = %s and sender = 'system' and id > %s limit 1",
                                 (request_id, history[-1]["id"])).fetchone()
-            if now["is_emergency"] and not request["is_emergency"] and not told:
+            if tools.is_danger(reply) and not request["is_emergency"] and not told:
                 hand_over(conn, request_id, "emergency")  # danger is worth repeating, whatever staff just did
-            elif not staff_acted and not told:
+            elif with_ai and now["status"] == request["status"] and not told:
                 hand_over(conn, request_id, "handoff")
+            elif with_ai and now["status"] not in CLOSED:  # the customer has heard from us, but not about this
+                conn.execute("update requests set needs_person = true where id = %s", (request_id,))
             return
         if staff_acted or now["human_takeover"] or now["status"] != request["status"]:
             return  # a person stepped in while the AI was thinking: let them do the talking
         if outcome == "ai_down":
+            tools.note(conn, request_id, "The AI was unavailable and has not checked this chat for danger. "
+                                         "Only the word list has.")
             hand_over(conn, request_id, "ai_down")
             return
         become_ai(conn, request_id)
@@ -147,7 +150,7 @@ def _answer(request_id: int, usage: dict | None) -> None:
 def deliver_one() -> bool:
     """Send the oldest due outbox row. Returns False when there is none.
 
-    ponytail: at least once. If the process dies between the send and the commit, the customer gets
+    Delivery is at least once. If the process dies between the send and the commit, the customer gets
     the message twice; use the provider's idempotency key if that ever matters.
     """
     with tx() as conn:

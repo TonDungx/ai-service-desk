@@ -46,7 +46,7 @@ def messages_today(conn, viewer_key: str) -> int:
 
 
 def receive(channel: str, customer_ref: str, provider_id: str, body: str,
-            viewer_key: str | None = None, photo: tuple[str, bytes] | None = None) -> int | None:
+            viewer_key: str | None = None, photo: tuple[str, bytes] | None = None, photo_dropped: bool = False) -> int | None:
     """Store one customer message exactly once. Returns the request id, or None for a duplicate."""
     provider_id, customer_ref = f"{channel}:{text.clean(provider_id)}", text.clean(customer_ref)
     body = text.clean(body).strip()
@@ -90,4 +90,6 @@ def receive(channel: str, customer_ref: str, provider_id: str, body: str,
         if takeover:  # a person has this chat, so there is nothing for the AI to do
             conn.execute("update messages set processed_at = now() where id = %s", (mid,))
             conn.execute("update requests set needs_person = true where id = %s", (rid,))
+        if photo_dropped:
+            notice(conn, rid, "photo_dropped")
     return rid

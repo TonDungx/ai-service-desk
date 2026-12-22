@@ -2,7 +2,7 @@
 import base64
 import io
 import secrets
-import warnings
+import threading
 from typing import Annotated
 from uuid import UUID
 
@@ -17,19 +17,29 @@ from ..settings import channel_mode, env, flag, is_production, llm_mode
 
 router = APIRouter(prefix="/api")
 MAX_PHOTO = 2_000_000
+MAX_PIXELS = 13_000_000  # a 12 megapixel phone photo fits. The web chat sends at most 1280 x 1280
+_one_at_a_time = threading.Lock()
 Text = Annotated[str, BeforeValidator(text.clean)]
 
 
-def photo_type(data: bytes) -> str | None:
-    """Decode the whole picture: the first bytes alone prove nothing."""
+def check_photo(data: bytes) -> str:
+    """Decode the whole picture, because the first bytes alone prove nothing. Returns its type.
+
+    A small file can unpack to hundreds of megabytes, so the size in the header is checked first, and
+    only one picture is unpacked at a time."""
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", Image.DecompressionBombWarning)  # a small file that unpacks to gigabytes
-            with Image.open(io.BytesIO(data), formats=("JPEG", "PNG")) as picture:
-                picture.load()
+        with Image.open(io.BytesIO(data), formats=("JPEG", "PNG")) as picture:  # reads the header only
+            small = picture.width * picture.height <= MAX_PIXELS
+            # A normal progressive JPEG has about ten scans. Thousands would keep the processor busy for minutes.
+            if small and (picture.format == "PNG" or data.count(b"\xff\xda") <= 100):
+                picture.draft(None, (1, 1))  # JPEG: unpack at 1/8 of the size, still reading every byte
+                with _one_at_a_time:
+                    picture.load()
                 return "image/png" if picture.format == "PNG" else "image/jpeg"
     except Exception:  # Pillow raises many kinds of error for broken files
-        return None
+        small = True
+    raise HTTPException(400, "This photo could not be opened. Use a JPEG or PNG." if small else
+                        f"This photo has too many pixels. The limit is {MAX_PIXELS // 1_000_000} megapixels, so send a smaller copy.")
 
 
 def photo_response(row: dict | None) -> Response:
@@ -92,32 +102,30 @@ class ChatMessage(BaseModel):
 
 @router.post("/chat")
 def send_chat(msg: ChatMessage, request: Request, response: Response, desk_chat: str | None = Cookie(None)):
-    photo = None
-    if msg.photo:
-        try:
-            data = base64.b64decode(msg.photo, validate=True)
-        except ValueError:
-            raise HTTPException(400, "The photo could not be read.")
-        mime = photo_type(data)
-        if mime is None:
-            raise HTTPException(400, "This photo could not be opened. Use a JPEG or PNG.")
-        photo = (mime, data)
-    if text.is_blank(msg.body) and not photo:
+    if text.is_blank(msg.body) and not msg.photo:
         raise HTTPException(400, "Write a message or attach a photo.")
     if not web.verify(desk_chat):
         desk_chat = security.first_chat(str(msg.id))
         set_cookie(response, "desk_chat", desk_chat, 30 * 86400)
     viewer = security.pseudonym(visitor(request, desk_chat))
-    if not text.is_emergency(msg.body):
-        with tx() as conn:
-            # The daily limit only stops AI calls. This one stops filling the database. Never an emergency,
-            # and never what comes after one: "5 Pine Court, second floor" may be the message that matters.
-            open_now = inbox.current_request(conn, "web", desk_chat)
-            urgent = open_now and open_now["is_emergency"] and open_now["status"] not in inbox.CLOSED
-            if not urgent and inbox.messages_today(conn, viewer) >= 10 * int(env("DAILY_MESSAGE_LIMIT", "10")):
-                raise HTTPException(429, "Too many messages today. Please try again tomorrow. "
-                                         "In an emergency, call your local emergency number.")
-    inbox.receive("web", desk_chat, str(msg.id), "[photo]" if text.is_blank(msg.body) else msg.body, viewer, photo)
+    with tx() as conn:
+        # The daily limit only stops AI calls. This one stops filling the database. Never the words of an
+        # emergency, and never what comes after one: "5 Pine Court, second floor" may be the message that matters.
+        full = inbox.messages_today(conn, viewer) >= 10 * int(env("DAILY_MESSAGE_LIMIT", "10"))
+        open_now = inbox.current_request(conn, "web", desk_chat)
+        urgent = open_now and open_now["is_emergency"] and open_now["status"] not in inbox.CLOSED
+    if full and not urgent and not text.is_emergency(msg.body):
+        raise HTTPException(429, "Too many messages today. Please try again tomorrow. "
+                                 "In an emergency, call your local emergency number.")
+    photo = None
+    if msg.photo and not full:
+        try:
+            data = base64.b64decode(msg.photo, validate=True)
+        except ValueError:
+            raise HTTPException(400, "The photo could not be read.")
+        photo = (check_photo(data), data)
+    inbox.receive("web", desk_chat, str(msg.id), "[photo]" if text.is_blank(msg.body) else msg.body, viewer, photo,
+                  photo_dropped=bool(msg.photo and full))
     if flag("INLINE_WORKER"):
         worker.run_once()
     return {"ok": True}

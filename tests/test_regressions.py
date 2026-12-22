@@ -1,5 +1,6 @@
 """One test, or a few, for every fault found when the project was reviewed."""
 import base64
+import io
 import json
 import os
 import pathlib
@@ -9,6 +10,7 @@ import uuid
 
 import psycopg
 import pytest
+from PIL import Image, ImageFile
 
 from app import settings, text, worker
 from app.agent import llm, output_guard
@@ -33,6 +35,13 @@ def send(client, body="", photo=None, mid=None):
     "gas bị rò trong bếp nhà tôi", "bình gas nhà tôi bị xì", "điện bị chập ở phòng khách", "nha toi dang chay",
     "nha bep ngap het roi", "Gas is leaking from my stove", "I smell\ngas", "I  smell \t gas", "bếp nhà tôi gas nó rò ra ngoài",
     "My dad fell and is bleeding", "water is dripping onto the socket", "the smoke alarm is going off",
+    # Shocks from appliances, in both languages
+    "I got a shock when I touched the washing machine", "had a nasty shock when opening the oven", "the kettle gave my son a shock",
+    "every time I lean on the dishwasher it shocks me", "sờ vào tủ lạnh thấy tê tê", "cứ đụng vào lò vi sóng là giật",
+    "so vao tu lanh la bi giat", "may giat bi giat khi cham vao", "chạm vỏ máy giặt thấy giật giật", "vòi sen giật tê cả tay",
+    # No smell, but something else is wrong
+    "không có mùi gas nhưng nghe tiếng xì", "no gas smell but the pipe is hissing", "I can't smell gas any more but we all feel dizzy",
+    "không còn mùi gas nữa nhưng em nhức đầu quá", "I can't smell gas anymore, could it still be leaking",
 ])
 def test_emergency_in_any_order(body):
     assert text.is_emergency(body)
@@ -42,6 +51,9 @@ def test_emergency_in_any_order(body):
     "máy nước nóng chạy không nóng", "thay bình gas", "quạt chạy ồn", "nuoc nha toi chay yeu", "căn hộ em có gas nhưng bếp không lên",
     "Bóng đèn phòng khách cháy rồi, em cần thay bóng mới", "I live at 5 Oak Street, the outlet is dead", "a tile fell off the wall",
     "Can you install a smoke detector in each bedroom?", "tôi ở ngã tư Hàng Xanh", "đèn chập chờn", "máy giặt không giặt được",
+    "không có mùi gas gì đâu, chỉ là bếp không lên lửa thôi", "khong co mui gas", "no gas smell, the pilot light just goes out",
+    "There is no smell of gas, the hob just will not light", "toi can thay khoi go o chan tu", "I got a shock when I saw the bill",
+    "máy giặt rung giật mạnh khi vắt",
 ])
 def test_ordinary_requests_are_not_emergencies(body):
     assert not text.is_emergency(body)
@@ -252,6 +264,44 @@ def test_chat_given_back_while_the_ai_thinks_is_still_answered(staff, say, monke
     assert [m["body"] for m in rows("select body from messages where sender = 'ai'")] == ["What is your address?"]
 
 
+@pytest.mark.parametrize("danger", [False, True])
+@pytest.mark.parametrize("when", ["facts", "talk"])
+def test_ai_asks_for_a_person_after_staff_gave_the_chat_back(staff, say, monkeypatch, danger, when):
+    """The customer used to hear nothing, and the board did not say that anybody was needed."""
+    rid = say("My tap leaks")
+    acted = []
+
+    def chat(messages, tools, timeout, force=False):
+        if not acted and force == (when == "facts"):
+            acted.extend(post(staff, rid, "takeover", on=on) for on in (True, False))
+        call = {"function": {"name": "escalate", "arguments": {"reason": "manager", "is_emergency": danger}}}
+        return {"message": {"content": "", "tool_calls": [] if force else [call]}, "tokens_in": 1, "tokens_out": 1}
+    monkeypatch.setattr(llm, "chat", chat)
+    worker.run_once()
+    worker.run_once()
+    assert len(acted) == 2
+    assert [m["body"] for m in rows("select body from messages where sender = 'system'")] == [
+        text.NOTICES["emergency" if danger else "handoff"]["en"]]
+    assert one("select needs_person, human_takeover, is_emergency from requests") == {
+        "needs_person": True, "human_takeover": True, "is_emergency": danger}
+
+
+def test_ai_asks_for_a_person_after_staff_quoted(staff, say, ai, monkeypatch):
+    rid = say("My tap leaks")
+    ai([("escalate", {"reason": "wants a manager", "is_emergency": False})])
+    inner = llm.chat
+    monkeypatch.setattr(llm, "chat", lambda m, t, s, force=False: (force and post(staff, rid, "quote", cents=100), inner(m, t, s, force))[1])
+    worker.answer(rid)
+    assert one("select needs_person from requests")["needs_person"]  # the quote answers the customer, the board still shows it
+
+
+def test_board_says_that_the_ai_did_not_check_for_danger(staff, say):
+    rid = say("It is a bit odd in here")
+    worker.run_once()  # the model is down
+    note = [m for m in staff.get(f"/api/staff/requests/{rid}").json()["messages"] if m["held_reason"] == "handover note"]
+    assert len(note) == 1 and "not checked" in note[0]["body"]
+
+
 # --- Characters a database cannot store ---
 
 ODD = ["tap\x00leak", "tap \ud83d leak"]
@@ -299,6 +349,48 @@ def test_real_jpeg_and_png_are_accepted(client):
     assert send(client, photo="ảnh").status_code == 400  # letters base64 does not have
 
 
+def flat_photo(kind, width, height, mode="RGB", **options):
+    out = io.BytesIO()
+    Image.new(mode, (width, height)).save(out, kind, **options)
+    return base64.b64encode(out.getvalue()).decode()
+
+
+@pytest.mark.parametrize("kind,width,height", [("PNG", 9400, 9400), ("PNG", 20_000, 1000), ("JPEG", 9400, 9400)])
+def test_a_small_file_with_many_pixels_is_refused_before_it_is_unpacked(client, monkeypatch, kind, width, height):
+    unpacked = []
+    load = ImageFile.ImageFile.load
+    monkeypatch.setattr(ImageFile.ImageFile, "load", lambda self: (unpacked.append(self.size), load(self))[1])
+    r = send(client, photo=flat_photo(kind, width, height))
+    assert r.status_code == 400 and "megapixels" in r.json()["detail"]
+    assert unpacked == [] and rows("select 1 from attachments") == []
+
+
+@pytest.mark.parametrize("width,height", [(4032, 3024), (3024, 4032), (1, 1280)])
+def test_a_photo_straight_from_a_phone_is_accepted(client, width, height):
+    assert send(client, photo=flat_photo("JPEG", width, height)).status_code == 200
+
+
+def test_a_jpeg_that_repeats_its_scans_is_refused(client):
+    data = base64.b64decode(flat_photo("JPEG", 4000, 3000, progressive=True))
+    last = data.rindex(b"\xff\xda")
+    bomb = data[:last] + data[last:-2] * 2000 + data[-2:]
+    r = send(client, photo=base64.b64encode(bomb).decode())
+    assert r.status_code == 400 and "photo" in r.json()["detail"]
+
+
+def test_over_the_limit_an_emergency_is_kept_and_its_photo_is_not(client, monkeypatch):
+    monkeypatch.setenv("DAILY_MESSAGE_LIMIT", "1")
+    assert [send(client, f"message {i}", photo=picture()).status_code for i in range(10)] == [200] * 10
+    assert send(client, "one more", photo=picture()).status_code == 429
+    for body in ("there is a fire", "", "cháy rồi"):
+        assert send(client, body, photo=picture()).status_code == 200
+    assert one("select count(*) as n from attachments")["n"] == 10
+    chat = client.get("/api/chat").json()
+    assert chat["request"]["is_emergency"]
+    assert [m["body"] for m in chat["messages"] if m["sender"] == "customer"][-3:] == ["there is a fire", "[photo]", "cháy rồi"]
+    assert sum(m["body"] in text.NOTICES["photo_dropped"].values() for m in chat["messages"]) == 3
+
+
 # --- Language ---
 
 @pytest.mark.parametrize("body,lang", [
@@ -310,7 +402,7 @@ def test_language_without_accents(body, lang):
 
 
 def test_notice_to_unaccented_vietnamese_is_vietnamese(say):
-    say("khong co mui gas")
+    say("co mui gas")
     assert one("select body from messages where sender = 'system'")["body"] == text.NOTICES["emergency"]["vi"]
 
 

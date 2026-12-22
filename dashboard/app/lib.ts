@@ -71,8 +71,10 @@ export async function shrinkPhoto(file: File): Promise<string> {
   const img = await createImageBitmap(file);
   const k = Math.min(1, 1280 / Math.max(img.width, img.height));
   const canvas = document.createElement("canvas");
-  canvas.width = Math.round(img.width * k);
-  canvas.height = Math.round(img.height * k);
+  canvas.width = Math.max(1, Math.round(img.width * k)); // a very long thin picture would round to nothing
+  canvas.height = Math.max(1, Math.round(img.height * k));
   canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/jpeg", 0.8).split(",")[1];
+  const data = canvas.toDataURL("image/jpeg", 0.8).split(",")[1];
+  if (!data) throw new Error("the browser could not draw this picture");
+  return data;
 }
