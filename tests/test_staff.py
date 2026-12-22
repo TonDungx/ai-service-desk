@@ -153,3 +153,17 @@ def test_late_retry_cannot_confirm_a_cancelled_booking(staff, say, live_whatsapp
         pass
     assert not any("is confirmed" in body for _, body, _ in live_whatsapp)
     assert rows("select 1 from messages where body like 'Your booking is confirmed%%'") == []
+
+
+def test_daily_limit_cannot_be_dodged_by_headers_or_cookies(client, monkeypatch):
+    def keys(headers):
+        client.cookies.clear()
+        client.get("/api/chat")
+        client.post("/api/chat", json={"id": str(uuid.uuid4()), "body": "hi"}, headers=headers)
+        return one("select viewer_key from requests order by id desc limit 1")["viewer_key"]
+    monkeypatch.setattr("app.routes.chat.is_production", lambda: True)
+    monkeypatch.setattr("app.routes.chat.set_cookie", lambda r, n, v, s: r.set_cookie(n, v))  # no HTTPS in tests
+    assert keys({"X-Forwarded-For": "1.1.1.1"}) == keys({"X-Forwarded-For": "2.2.2.2"})
+    monkeypatch.setenv("TRUST_PROXY", "1")
+    assert keys({"X-Forwarded-For": "9.9.9.9, 1.1.1.1"}) == keys({"X-Forwarded-For": "1.1.1.1"})
+    assert keys({"X-Forwarded-For": "1.1.1.1"}) != keys({"X-Forwarded-For": "2.2.2.2"})

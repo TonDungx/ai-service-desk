@@ -60,6 +60,16 @@ def new_chat(response: Response):
     return {"ok": True}
 
 
+def visitor(request: Request, cookie: str) -> str:
+    """Who to count for the daily limits. Next.js passes on whatever X-Forwarded-For the visitor sent, so
+    the header counts only when the host in front is known to set it (Vercel does)."""
+    if flag("TRUST_PROXY"):
+        return request.headers.get("x-forwarded-for", "").split(",")[-1].strip() or request.client.host
+    if is_production():
+        return request.client.host  # perhaps the proxy, shared by everyone: too strict beats no limit
+    return cookie  # on your own machine every visitor has the same address
+
+
 class ChatMessage(BaseModel):
     id: UUID  # made by the browser, so a retry is not stored twice
     body: str = Field("", max_length=2000)
@@ -82,9 +92,7 @@ def send_chat(msg: ChatMessage, request: Request, desk_chat: str | None = Cookie
         photo = (mime, data)
     if not msg.body.strip() and not photo:
         raise HTTPException(400, "Write a message or attach a photo.")
-    # The last hop is the one our own proxy added; anything before it can be faked by the visitor.
-    viewer = request.headers.get("x-forwarded-for", "").split(",")[-1].strip() or request.client.host
-    viewer = security.pseudonym(viewer)
+    viewer = security.pseudonym(visitor(request, desk_chat))
     with tx() as conn:
         # The daily limit only stops AI calls. This one stops filling the database.
         if inbox.messages_today(conn, viewer) >= 10 * int(env("DAILY_MESSAGE_LIMIT", "10")):
