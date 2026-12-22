@@ -98,8 +98,9 @@ function Request({ id, label, close, changed }: { id: number; label: (c: Row["ch
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const end = useRef<HTMLLIElement>(null);
-  const count = r?.messages.length;
-  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [count]);
+  const newest = r?.messages.at(-1)?.id;
+  const toEnd = () => { end.current?.scrollIntoView({ block: "nearest" }); };
+  useEffect(toEnd, [newest]);
 
   async function act(path: string, body: object): Promise<boolean> {
     setBusy(true);
@@ -146,7 +147,7 @@ function Request({ id, label, close, changed }: { id: number; label: (c: Row["ch
                 : m.held_reason ? `Held back, not sent (${m.held_reason})` : `${SENDER[m.sender]}, ${time(m.created_at)}`}</small>
               {!(m.photo_id && m.body === "[photo]") && <p>{m.body}</p>}
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              {m.photo_id && <img src={`/api/staff/photos/${m.photo_id}`} alt="Photo from the customer" />}
+              {m.photo_id && <img src={`/api/staff/photos/${m.photo_id}`} alt="Photo from the customer" onLoad={toEnd} />}
               {m.simulated && <small>Delivery simulated</small>}
               {m.outbox_id && !m.sent_at && !!m.attempts && failure({ id: m.outbox_id, attempts: m.attempts, last_error: m.last_error ?? null })}
             </li>

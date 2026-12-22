@@ -71,6 +71,7 @@ details.sheet[open] summary::after { transform: rotate(-135deg); }
 
 /* Conversation, shared by the customer page and the board */
 .talk { display: flex; flex-direction: column; gap: .75rem; padding: 1rem; overflow-y: auto; overscroll-behavior: contain; }
+.talk > :last-child { scroll-margin-bottom: 1rem; } /* scrolling to the newest message includes the padding */
 .msg { max-width: min(34rem, 86%); align-self: flex-start; }
 .msg > p { padding: .625rem .875rem; background: #fff; border-radius: 4px 14px 14px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg > small { display: block; margin: 0 .25rem .125rem; color: var(--ink-soft); font-size: .8125rem; }

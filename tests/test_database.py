@@ -65,7 +65,9 @@ def test_confirm_without_contractor_is_blocked(say):
     rid = say("my tap leaks")
     step(rid, "quoted", quote_cents=9000)
     step(rid, "approved")
-    step(rid, "contractor_accepted")
+    step(rid, "contractor_accepted", contractor="Bob")
+    with tx() as conn:
+        conn.execute("update requests set contractor = null where id = %s", (rid,))
     with pytest.raises(psycopg.errors.RaiseException, match="contractor is missing"):
         step(rid, "confirmed")
     assert rows("select * from outbox where template = 'booking_confirmed'") == []

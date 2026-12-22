@@ -9,6 +9,13 @@ from ..settings import env, flag
 router = APIRouter(prefix="/webhooks")
 
 
+def read(parse, raw: bytes) -> list:
+    try:
+        return parse(raw)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise HTTPException(400, "not a message this app understands")
+
+
 def store(channel: str, incoming: list) -> None:
     for m in incoming:
         inbox.receive(channel, m.customer_ref, m.provider_id, m.body)
@@ -29,7 +36,7 @@ async def whatsapp_message(request: Request):
     raw = await request.body()
     if not whatsapp.verify(raw, request.headers.get("x-hub-signature-256")):
         raise HTTPException(403, "bad signature")
-    await run_in_threadpool(store, "whatsapp", whatsapp.parse(raw))
+    await run_in_threadpool(store, "whatsapp", read(whatsapp.parse, raw))
     return {"ok": True}
 
 
@@ -40,5 +47,5 @@ async def sms_message(request: Request):
     url = env("PUBLIC_API_URL").rstrip("/") + request.url.path
     if not sms.verify(url, raw, request.headers.get("x-twilio-signature")):
         raise HTTPException(403, "bad signature")
-    await run_in_threadpool(store, "sms", sms.parse(raw))
+    await run_in_threadpool(store, "sms", read(sms.parse, raw))
     return Response("<Response/>", media_type="text/xml")

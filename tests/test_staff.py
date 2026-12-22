@@ -1,7 +1,9 @@
 import base64
+import io
 import uuid
 
 import pytest
+from PIL import Image
 
 from app import security, worker
 from app.channels import whatsapp
@@ -10,7 +12,15 @@ from app.db import tx
 
 from .conftest import one, rows
 
-PNG = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 20).decode()
+
+
+def picture(kind="PNG"):
+    out = io.BytesIO()
+    Image.new("RGB", (4, 4), "red").save(out, kind)
+    return base64.b64encode(out.getvalue()).decode()
+
+
+PNG = picture()
 
 
 def post(c, rid, action, **body):

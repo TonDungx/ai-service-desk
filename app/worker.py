@@ -94,9 +94,10 @@ def _answer(request_id: int, usage: dict | None) -> None:
         request = conn.execute("select * from requests where id = %s", (request_id,)).fetchone()
         history = conn.execute("select id, sender, body, processed_at from messages where request_id = %s "
                                "and held_reason is null order by id", (request_id,)).fetchall()
-    waiting = [m["id"] for m in history if m["sender"] == "customer" and m["processed_at"] is None]
-    if not waiting:
+    unanswered = [m for m in history if m["sender"] == "customer" and m["processed_at"] is None]
+    if not unanswered:
         return
+    waiting = [m["id"] for m in unanswered]
     outcome, reply = "skip", ""
     if not request["human_takeover"]:
         try:
@@ -107,21 +108,28 @@ def _answer(request_id: int, usage: dict | None) -> None:
         except Exception:  # a bug or odd model output must still end with a person, not silence
             log.exception("request=%s AI turn failed", request_id)
             outcome = "ai_down"
-    held = output_guard.check(reply) if outcome == "reply" else None
+    held = output_guard.check(reply, "\n".join(m["body"] for m in unanswered)) if outcome == "reply" else None
 
     # The reply, its delivery and "message handled" are saved together or not at all.
     with tx() as conn:
+        now = conn.execute("select * from requests where id = %s for update", (request_id,)).fetchone()
+        staff_acted = now["staff_actions"] != request["staff_actions"]
+        if staff_acted and not now["human_takeover"] and now["status"] == "requested":
+            return  # staff took the chat and gave it back: the messages keep waiting for a fresh answer
         conn.execute("update messages set processed_at = now() where id = any(%s)", (waiting,))
-        taken = conn.execute("select human_takeover from requests where id = %s for update",
-                             (request_id,)).fetchone()["human_takeover"]
         if outcome == "skip":
             return
         if outcome == "escalated":
-            now = conn.execute("select is_emergency from requests where id = %s", (request_id,)).fetchone()
-            hand_over(conn, request_id, "emergency" if now["is_emergency"] else "handoff")
+            # The customer may have heard it already, from the keyword check on a message sent meanwhile.
+            told = conn.execute("select 1 from messages where request_id = %s and sender = 'system' and id > %s limit 1",
+                                (request_id, history[-1]["id"])).fetchone()
+            if now["is_emergency"] and not request["is_emergency"] and not told:
+                hand_over(conn, request_id, "emergency")  # danger is worth repeating, whatever staff just did
+            elif not staff_acted and not told:
+                hand_over(conn, request_id, "handoff")
             return
-        if taken:  # a person stepped in while the AI was thinking: let them do the talking
-            return
+        if staff_acted or now["human_takeover"] or now["status"] != request["status"]:
+            return  # a person stepped in while the AI was thinking: let them do the talking
         if outcome == "ai_down":
             hand_over(conn, request_id, "ai_down")
             return
@@ -155,6 +163,8 @@ def deliver_one() -> bool:
         try:
             if template == "booking_confirmed" and req["status"] not in ("confirmed", "completed", "paid"):
                 raise SendError("not sent: the booking is no longer confirmed")
+            if template == "quote_sent" and req["status"] not in ("quoted", "approved", "contractor_accepted"):
+                raise SendError(f"not sent: the request is already {req['status']}")
             if mode == "off":
                 raise SendError(f"{req['channel']} is not configured")
             if template:

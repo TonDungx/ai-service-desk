@@ -27,8 +27,9 @@ _RULES = {
         r"\bda (duoc )?(ghi nhan va )?(xac nhan|dat lich|len lich|ghi lich|duyet|chot|xep lich|sap xep|chap nhan|dat cho|giu cho)\b|"
         r"\b(lich|lich hen) da duoc ghi nhan\b|\bhen gap\b|"
         rf"{_NOT}\bduoc xac nhan\b(?! (boi|sau|khi|cho))|"
+        r"\b(sap xep|xep|giu|dat|chot|len lich|ghi lich)\b[^.!?]{0,25}\b(roi|xong)\b(?! (moi|se|chua))|"
         r"\b(xac nhan|dat lich|chot lich) thanh cong\b|\b(sang|thanh) confirmed\b|"
-        r"(?<!wait for ben )\b(toi|chung toi|em|minh)( xin)? (xac nhan|chot)\b|"
+        r"(?<!wait for ben )(?<!khi ben )(?<!khi nhan vien ben )\b(toi|chung toi|em|minh)( xin)? (xac nhan|chot)\b|"
         r"^\W*(ok|vang|da|roi)?\W*(chot|thong nhat|xac nhan)\b"
     ),
     "promise": re.compile(
@@ -42,7 +43,7 @@ _RULES = {
         r"\bde (toi |minh |chung toi )?(co the )?(xac nhan|dat|chot|len) (lich|don|yeu cau)\b"
     ),
     "price": re.compile(
-        r"[$€£]\s?\d|\b\d[\d.,]*\s?(usd|dollars?|pounds?|bucks|euros?|vnd|dong|trieu|nghin|ngan|tram|k)\b|"
+        r"[$€£]\s?\d|\b\d{1,3}([.,]\d{3})+(d|vnd)?\b|\b\d+ ?(tr|cu)\d*\b|\bnua trieu\b|\bcomes? (out )?(to|at) (about |around |roughly )?\d|\b\d[\d.,]*\s?(usd|dollars?|pounds?|bucks|euros?|vnd|dong|trieu|nghin|ngan|tram|k)\b|"
         r"\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds?|thousands?|dozen|ten|few)\b.*\b(dollars?|pounds?|bucks|euros?|quid)\b|"
         r"\b(low|mid|high|few|couple of|one|two|three|five|a) hundreds?\b|"
         r"\b(mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|vai|may|chuc) (muoi )?(tram|nghin|ngan|trieu|chuc|xi|cu|lit)\b|\btram (mot|hai|ba|ruoi|may)\b|"
@@ -60,11 +61,11 @@ _BOOKING = (r"\b(book\w*|appointments?|schedul\w*|reserv\w*|slots?|visits?|confi
             r"thong nhat|dong y|agreed|settled|hen (anh|chi|ban|em|minh|co|chu)|dau vao day|xong (xuoi|ca|het|roi)|on (ca|het) roi|(doi|chuyen) lich|gap (lai )?(ban|anh|chi))\b")
 _ARRIVAL = (r"\b(technicians?|plumbers?|electricians?|contractors?|engineers?|someone|somebody|we|i|he|she|they|crew|guy|man)\b.*"
             r"\b(come|comes|coming|came|arriv\w*|be (there|round|over|with you)|reach you|(stop|drop|swing|pop)\w* (by|round|in)|"
-            r"head\w* (over|out|to)|see you|knock\w*|turn up|show up)\b|\b(be|stay) (at )?home\b|\bkeep\b.{0,30}\b(free|clear)\b|\b(chi can|nho|cu) o nha\b|\bexpect (him|her|them|us|our|a|the)\b|"
-            r"\b(tho|ky thuat vien|ktv|nguoi|ben em|ben minh|anh ay)\b.*\b(den|toi|qua|ghe|sang|co mat|go cua|len duong)\b(?! (lien he|bao gia))")
+            r"head\w* (over|out|to)|see you|knock\w*|turn up|show up)\b|\b(be|stay) (at )?home\b|\bkeep\b.{0,30}\b(free|clear)\b|\b(only can|nho|cu) o nha\b|\bexpect (him|her|them|us|our|a|the)\b|"
+            r"\bdoi (tho|thi cong)\b.*\bse\b|\b(tho|ky thuat vien|ktv|nguoi|ben em|ben minh|anh ay)\b.*\b(den|toi|qua|ghe|sang|co mat|go cua|len duong)\b(?! (lien he|bao gia))")
 _WHEN = (r"\b\d{1,2}([:.h]\d\d)? ?(am|pm|h|gio|o'clock)\b|\b\d{1,2}[:h]\d\d\b|\bo'clock\b|\b(noon|midday|tonight|today|tomorrow|morning|afternoon|"
          r"evening|weekend|within the hour|the \d+(st|nd|rd|th))\b|\b(mon|tues|wednes|thurs|fri|satur|sun)days?\b|"
-         r"\bnext (week|month)\b|\b(sang|trua|chieu|toi|dem) (som )?(mai|nay)\b|\b(ngay|bua) (mai|mot|kia)\b|\bhom nay\b|"
+         r"\bnext (week|month)\b|\b(sang|trua|chieu|toi|dem) (som )?(mai|nay)\b|\b(ngay|bua) (mai|mot|kia|\d{1,2})\b|\bhom nay\b|"
          r"\bthu (hai|ba|tu|nam|sau|bay|[2-7])\b|\bchu nhat\b|\bcuoi tuan\b|\btuan (sau|toi|nay)\b|\b(chut|lat) nua\b")
 _MONEY = (r"\b(price|prices|cost|costs|fee|fees|pay|dollars?|pounds?|bucks|cheap|budget|free|charges?|labou?r|hourly|(per|an) hour|estimate|chi phi|gia ca|gia|so tien|phi|"
           r"mien phi|re (?:thoi|lam)|dat tien|trieu|nghin|ngan)\b")
@@ -72,13 +73,13 @@ _TOPIC = {"confirmation": re.compile(_BOOKING), "promise": re.compile(_ARRIVAL),
 _ANY_TOPIC = re.compile("|".join((_BOOKING, _ARRIVAL, _WHEN, _MONEY)))
 
 # What makes it harmless.
-_REFUSAL = re.compile(r"\b(not|\w+n't|cannot|unable|never|before|until|no (appointments?|bookings?|visits?|dates?|prices?|times?|one)|nothing|"
+_REFUSAL = re.compile(r"\b(not|\w+n't|cannot|unable|never|(before|until) (anything|a|the|our|staff|it|we)|waiting for|pending|no (appointments?|bookings?|visits?|dates?|prices?|times?|one)|nothing|"
                       r"chua|khong|ko|khoan|phu thuoc|depends?)\b|\bwait for\b.*\b(staff|team|office|us|our|them|confirm\w*|xac nhan|nhan vien|ben (em|minh))\b")
-_FILLER = re.compile(r"\b(no need|no problem|no worries|(don't|do not) worry|not a problem|khong sao|khong can|dung lo|khong van de|cho (anh|chi|ban|minh|em|nha))\b")
+_FILLER = re.compile(r"\b(no need|nothing (more|else)|no problem|no worries|(don't|do not) worry|not a problem|khong sao|khong can|dung lo|khong van de|cho (anh|chi|ban|minh|em|nha))\b")
 _STAFF = re.compile(
     r"\b(staff|team|office|colleagues?|we|they|nhan vien|ben em|ben minh|chung toi|bo phan)\b.*"
     r"\b(review\w*|check\w*|contact\w*|confirm|get back|repl(y|ies)|send|quote|in touch|write to|look (at|into|over)|decide|call|"
-    r"provide|tell|answer|know|handle\w*|handled by|xem|kiem tra|lien he|lien lac|xac nhan|bao|gui|tra loi|huong dan|goi|phan hoi|can biet|sap xep)\b"
+    r"provide|tell|answer|know|handle\w*|handled by|xem|kiem tra|lien he|lien lac|xac nhan|bao|gui|tra loi|huong dan|goi|phan hoi|can biet|noi|sap xep)\b"
     r"|\b(handled|decided|confirmed|reviewed) by\b|\b(the quote|bao gia) (will|se|has|lists?|comes|co)\b")
 _WISH = re.compile(r"\b(noted|not(e|ing) that|written down|wrote|recorded|added|understood|prefer\w*|you('re| are) (free|home|available|away|usually|only|in)|you said|suits? you|"
                    r"ghi (nhan|lai|chu)|da luu|mong muon|thuan tien|de nghi|ranh|tom tat|ban (muon|can))\b")
@@ -89,7 +90,7 @@ _QUESTION = re.compile(r"\?|\b(please (tell|let|share|send|provide|give|attach|d
 _YES = re.compile(r"^\W*((yes|yep|yeah|yup|ya|sure|correct|right|exactly|absolutely|definitely|certainly|indeed|of course|affirmative|"
                   r"that's (right|correct|it)|that is (right|correct)|you bet|ok|okay|done|great|perfect|sounds good|"
                   r"vang|da|u|uh|um|co|dung|phai|chuan|chinh xac|tat nhien|duong nhien|chac chan|duoc|roi|xong|dong y)\b)")
-_CLEAR_YES = re.compile(r"^\W*((da|vang|a|yes)\W+)*(yes|yep|yeah|yup|correct|exactly|absolutely|definitely|that's (right|correct)|"
+_CLEAR_YES = re.compile(r"^\W*((da|vang|a|yes)\W+)*((it )?sure is|it is|yes|yep|yeah|yup|correct|exactly|absolutely|definitely|that's (right|correct)|"
                         r"co|dung|phai|chuan|chinh xac|tat nhien|duong nhien|chac chan)\b(?! (the|kien))")
 _ASKS_IF_BOOKED = re.compile(r"\b(booked|confirmed|scheduled|arranged|approved|all (good|set)|right|correct|just say|just reply|"
                              r"(dung|phai) (khong|ko|k|hong|chua)|(da|duoc) (dat|chot|xac nhan|duyet)|(dat|chot|xong) (duoc )?(roi|chua|lich)|xong roi)\b")
@@ -99,6 +100,7 @@ def _flat(text: str) -> str:
     # Words that lose their meaning with their accents: "chờ" (wait) would read as "cho" (for).
     text = re.sub(r"\b(chờ|đợi)\b", "wait for", unicodedata.normalize("NFC", text.lower()))
     text = re.sub(r"\b(tùy|tuỳ)\b", "depends", text)
+    text = re.sub(r"(?<!địa )\bchỉ\b", "only", text)  # not "chị" (you)
     text = re.sub(r"\btiền\b", "so tien", text)  # money, not "tiện" (convenient)
     text = re.sub(r"[^\S\n]+", " ", plain(unicodedata.normalize("NFC", text)).replace("’", "'"))
     return re.sub(r"[*_`\"“”]", "", text) if "save_details" not in text and "ask_customer" not in text and "is_emergency" not in text else text
@@ -131,6 +133,8 @@ def check(text: str, asked: str = "") -> str | None:
         return "wrong language"
     # Confirming an address is not confirming a booking.
     flat = re.sub(r"\b(xac nhan|confirm(ed|ing)?)( lai| that)?( the| your)?( full)? (?=dia chi|thong tin|so nha|address|details)", "", _flat(text))
+    # Repeating the budget the customer named is not a price.
+    flat = re.sub(r"\b(budget (of|is)|ngan sach)( khoang| tam)? \S+( trieu| nghin| dollars)?", "", flat)
     for version in {flat, _unmask(flat)}:
         one_line = re.sub(r"\s+", " ", version)
         for name, rule in _RULES.items():

@@ -1,4 +1,5 @@
--- Schema from docs/SPEC.md section 4. Two changes, both marked CHANGED.
+-- The heart of the demo: a request can only move along allowed_transitions, only the trigger below queues a
+-- booking confirmation, and the AI's account cannot write the columns that matter.
 create table requests (
   id bigint generated always as identity primary key,
   channel text not null check (channel in ('web','whatsapp','sms')),
@@ -62,7 +63,7 @@ begin
   if new.status = 'confirmed' and new.contractor is null then
     raise exception 'contractor is missing';
   end if;
-  -- CHANGED: nullif. On a pooled connection the setting reads '' (not null) after an earlier
+  -- nullif: on a pooled connection the setting reads '' (not null) after an earlier
   -- transaction used it, so coalesce alone would log an empty actor.
   insert into audit_log (request_id, actor, old_status, new_status)
   values (new.id, coalesce(nullif(current_setting('app.actor', true), ''), 'unknown'), old.status, new.status);
@@ -76,7 +77,7 @@ create trigger requests_guard before update on requests
 for each row execute function guard_status();
 
 -- The AI's account: reads, and edits only the descriptive columns.
--- CHANGED: roles belong to the whole server, so creating one twice must not fail.
+-- Roles belong to the whole server, so creating one twice must not fail.
 do $$ begin
   create role ai_agent nologin;
 exception when duplicate_object or unique_violation then null;

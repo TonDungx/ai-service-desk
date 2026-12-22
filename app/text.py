@@ -7,7 +7,7 @@ def clean(value):
     """Drop what a database or a screen cannot hold: control characters and halves of a broken emoji."""
     if not isinstance(value, str):
         return value
-    value = value.encode("utf-8", "replace" if value.isascii() else "surrogatepass").decode("utf-8", "replace")
+    value = value.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
     return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", value)
 
 
@@ -29,7 +29,7 @@ def plain(text: str) -> str:
 # Accents matter: "cháy" is on fire, "chạy" runs, "chảy" drips, and typed without accents all three are
 # "chay". So a word below is compared as: CHAY = written "cháy"; chay = typed without accents, meaning
 # unknown, needs more context; chạy and chảy = neither.
-_DANGER = set("cháy khói nổ sập ngập tràn vỡ đổ lửa giật rò xì hở mùi bể máu cứu đè bỏng ngất rơi khí phụt ầm gãy ngã té".split())
+_DANGER = set("cháy khói nổ sập ngập tràn vỡ đổ lửa giật rò xì hở mùi bể máu cứu đè bỏng ngất rơi khí phụt ầm gãy ngã té xỉu".split())
 _UNSURE = {plain(w) for w in _DANGER}
 
 
@@ -42,7 +42,8 @@ def _word(w: str) -> str:
 
 def _words(text: str) -> str:
     """One space between words, ' . ' between sentences, nothing else."""
-    text = unicodedata.normalize("NFC", text.lower()).replace("’", "'").replace("'", "")
+    text = unicodedata.normalize("NFC", text.lower()).replace("’", "'")
+    text = re.sub(r"'s\b", " is", text).replace("'", "")
     return " ".join(["", *(_word(w) if w[0].isalnum() else "." for w in re.findall(r"[^\W_]+|[.;?!]+", text)), ""])
 
 
@@ -60,12 +61,17 @@ def _any(*rules: str) -> re.Pattern:
 _ALARM = _any(
     _near(r"(?:smoke|fire|co|gas|monoxide) (?:alarm|detector)s?|(?:may|chuong|coi) bao \w+(?: co)?",
           r"going off|went off|goes off|ringing|scream\w*|blaring|sounding|keu|reo|hu|ru", 4),
+    r"(?:carbon monoxide|co) (?:alarm|detector)(?: \w+){0,6} (?:wont stop|beep\w*|\d+)",
 )
 # Harmless uses of danger words. Removed before the rules run, so the rest of the message still counts.
 _RUNS = re.compile(r"( (?:may|quat|nuoc|voi|dong ho|dieu hoa|tu lanh)(?: (?!boc |bi |phat )\w+){0,5} chay)(?= )")
 _HARMLESS = _any(
     r"may giat|(?:may )?(?:hut|khu) (?:mui|khoi)(?: bep)?|(?:hut|khu) (?:MUI|KHOI)|ong (?:khoi|KHOI)(?! (?:bay|day))",
-    r"(?:mau )?(?:xam|ghi) (?:khoi|KHOI)|mau (?:khoi|KHOI)",
+    r"(?:mau_? )?(?:xam|ghi) (?:khoi|KHOI)|mau_? (?:khoi|KHOI)|smoke gr[ae]y|hut(?: \w+){0,3} (?:khoi|KHOI)",
+    # Figures of speech, and damage that is already history
+    r"on fire with|explosion of colou?rs?|(?:got|had) a (?:\w+ )?shock (?:when|at|seeing)|(?:CHAY|chay) tui|khuyen mai SAP|"
+    r"(?:burst pipe|flood|smoke|fire) damage|flood\w*(?: \w+){0,2} (?:back in|in \d{4}|last (?:year|month|summer|winter)|years ago)|"
+    r"nam (?:ngoai|truoc|kia)(?: \w+){0,3} (?:NGAP|ngap)|truoc(?: day)? bi (?:NGAP|ngap)",
     r"(?:bao|chua|phong|chong|dap) (?:chay|CHAY|khoi|KHOI)|(?:chay|CHAY)(?: cai)? (?:noi|chao|xoong)",
     r"bong_?(?: den)?(?: \w+){0,3} (?:chay|CHAY)(?! (?:no|NO|lan))|(?:chay|CHAY) (?:bong_?|cau chi)|cau chi(?: \w+){0,2} (?:chay|CHAY)",
     r"(?:noi|chao|xoong)(?: \w+)? (?:chay|CHAY)(?: \w+){0,2} day|(?:gia|danh|bat|len) (?:lua|LUA)",
@@ -117,7 +123,7 @@ _EMERGENCY = _any(
     _near(r"shocks?", r"got|get|gets|getting|gave|gives|touch\w*|taps?|shower|fridge|washer|switch|socket|outlet", 4),
     _near(_WIRING, r"bare|exposed|burning|crackl\w*|buzz\w*|arcing", 4),
     _near(r"wires?|cables?|sockets?|outlets?|plugs?|switch|panel|breakers?|fuse ?box", r"(?<!not )(?<!as )hot(?! (?:water|taps?|plate|tub))", 4),
-    _near(r"lights?", r"buzz\w*|crackl\w*|popping", 3), r"(?:is|are|still) live(?! (?:in|at|on|near))|thrown back",
+    _near(r"lights?", r"buzz\w*|crackl\w*|popping", 3), r"(?:is|are|still) live(?! (?:in|at|on|near))|thrown (?:back|across)",
     r"live (?:wires?|wiring|cables?)|(?:wires?|wiring|cables?|theyre)(?: \w+){0,2} live|arcing|tingl\w*",
     r"(?:water|leak\w*|drip\w*)(?: \w+){0,4} (?:on|onto|into|over|through|in|inside|from|near)(?: \w+){0,2} "
     r"(?:sockets?|outlets?|fuse ?box|breakers?|electrics|lights?|power strip|extension lead)|(?:socket|outlet|fuse ?box) (?:is|got) wet",
@@ -127,15 +133,16 @@ _EMERGENCY = _any(
           r"rao rao|nhu (?:suoi|thac)", 4),
     _near(r"ong", r"VO|bi vo|BE|bi be|NO", 4), r"(?:vo|be) (?:duong )?ong|ong(?: nuoc)? (?:vo|be) (?:roi|tung)",
     _near(r"water|pipes?|mains?|hose|tank|boiler", r"pour\w*|gush\w*|burst\w*|spray\w*|shoot\w*|everywhere|ankle|knee|rising|"
-          r"rushing|overflow\w*|all over|com(?:e|es|ing) (?:up|through|in|down)|running (?:into|down|through)|snapped|"
+          r"rushing|overflow\w*|all over|com(?:e|es|ing) (?:up|through|thru|in|down)|running (?:into|down|through)|snapped|"
           r"(?:came|blew) off|cant (?:turn|shut|stop)(?: \w+)? off|wont stop(?! dripping)", 5),
+    r"fill\w* up|up to (?:my|our|the) (?:ankles?|knees?|waist)|water (?:line|main|pipe)(?: \w+)? (?:broke|gone|cracked)|steam(?: \w+){0,3} (?:shoot|pour|hiss)\w*",
     # The building
-    _near(_HOUSE, r"SAP|sap (?:do|den noi|roi|xuong)|roi (?:xuong|trung|tung)|rot|sut|lun|nghieng|sup|phong_? len|bay mat|"
+    _near(_HOUSE, r"SAP|sap (?:do|den noi|roi|xuong)|roi (?:xuong|trung|tung)|rot|sut|lun|nghieng|sup|vong|rang rac|toac|phong_? len|bay mat|"
                   r"GAY|gay(?! (?:tieng|on|ra|mui|kho|mat))", 6),
     rf"(?:{_HOUSE})(?: \w+){{0,4}} (?:DO|ROI)|sup (?:xuong|do)|(?:do|DO) sup|sat lo",
-    r"SAP|(?:bi|dang|muon|gan) sap|sap tung|sap (?:do|sap)|do sap|sap (?:tran|nha|mai|tuong|xuong)|collaps\w*|cav(?:ed|ing|es) in",
+    r"SAP|(?:bi|dang|muon|gan) sap|sap (?:tung|mot)|sap_? (?:ROI|DO|roi xuong)|(?:gach|ngoi|be tong|kinh)(?: \w+)? (?:ROI|roi|rot) (?:xuong|trung)|sap (?:do|sap)|do sap|sap (?:tran|nha|mai|tuong|xuong)|collaps\w*|cav(?:ed|ing|es) in",
     rf"(?:{_BUILDING})(?: (?!tiles?|shelf|shelves|paint|paper|lights?|lamp|clock|units?|cabinet|mirror|picture)\w+){{0,5}} "
-    r"(?:falling|fell|fall|com(?:ing|es) down|came down|sagging|bulging|bowing|breaking away|giving way|gave way|crumbling)",
+    r"(?:falling|fell|fall|com(?:ing|es) down|came down|sagging|bulging|bowing|leaning|cracking|tilting|pulling away|breaking away|giving way|gave way|crumbling)",
     r"fall(?:ing|en)?(?: down)? (?:from|off|through) (?:the |my |our )?(?:ceiling|roof)",
     # People
     r"trapped|injur\w*|bleed\w*|unconscious|passed out|faint(?:ed|ing)|dizzy|(?:cant|cannot|hard to|trouble) breath\w*",
@@ -144,12 +151,13 @@ _EMERGENCY = _any(
     r"(?:cut|burnt|burned|broke|hurt) (?:my|his|her) (?!pan|pot|toast|phone|lamp|chair)\w+|locked (?:himself|herself|themselves)|"
     r"stuck(?: \w+){{0,3}} (?:lift|elevator)|(?:lift|elevator)(?: \w+){{0,8}} stuck",
     r"(?<!nghien )(?:cuu|CUU)|bi thuong|MAU|(?:chay|chay_|nhieu) mau(?! (?:trang|xanh|vang|do_?|den|xam|son))|mau (?:chay|ra)|NGAT|ngat xiu|"
-    r"bat tinh|kho tho|chong mat|ngo doc|khong cu dong|bat dong|khong tho duoc|ngop|dut tay|(?:nga|te) (?:tu|xuong|trong|cau thang|gay)|(?:bi|te) nga|NGA(?! (?:tu|ba|nam|sau|bay)_?(?= ))|(?:bi )?BONG|bong (?:tay|chan|nang)|(?:goi|keu)(?: \w+){0,3} (?:khong|ko) (?:day|phan ung)",
+    r"bat tinh|kho tho|chong mat|ngo doc|nhuc dau|buon non|XIU|(?:bi|vua) xiu|throwing up|feel(?:ing)? sick|nause\w*|ket (?:tay|chan|dau|nguoi)|khong cu dong|bat dong|khong tho duoc|ngop|dut tay|(?:nga|te) (?:tu|xuong|trong|cau thang|gay)|(?:bi|te) nga|NGA(?! (?:tu|ba|nam|sau|bay)_?(?= ))|(?:bi )?BONG|bong (?:tay|chan|nang)|(?:goi|keu)(?: \w+){0,3} (?:khong|ko) (?:day|phan ung)",
     r"(?:DE|de) (?:len (?:\w+ )?(?:nguoi|chan|tay|dau|con|be_?)|ngang|trung|chan)|trung (?:dau|mat|nguoi|chan)|thang may(?: \w+){0,5} ket|ket(?: \w+){0,3} thang may",
     rf"(?:{_NGUOI})(?: \w+){{0,3}} (?:lo mo|TE(?! ra))",
     rf"(?:{_PERSON}|\w*dad|\w*ma|\w*pa)(?: (?!in love)\w+){{0,2}} (?:fell|fallen)|(?:is|isnt|not|wont)(?: not)? (?:replying|responding|answering|moving|waking|wake)(?: (?:us|me|up))?|"
-    r"(?:is|got|are|been|hes|shes) locked in(?:side)?|(?:leg|arm|hand|foot|fingers?|head)s? (?:\w+ )?(?:is |are |got )?(?:crushed|pinned|caught|stuck|under)|"
-    r"(?:fell|came down|dropped|landed) on (?:\w+ ){0,2}(?:leg|arm|hand|foot|fingers?|head|back|him|her|me)",
+    rf"(?:{_PERSON}|toddler|is|got|are|been|hes|shes) locked in(?:side)?|stopped (?:answering|responding|breathing|moving)|"
+    r"(?:leg|arm|hand|foot|fingers?|head)s? (?:\w+ )?(?:is |are |got )?(?:burnt|burned|crushed|pinned|caught|stuck|under)|"
+    r"(?:fell|came down|dropped|landed) on (?:\w+ ){0,3}(?:leg|arm|hand|foot|fingers?|head|back|him|her|me)",
     rf"(?:{_NGUOI})(?: \w+){{0,2}} ket (?:cung |lai )?(?:o )?(?:trong|duoi)",
     r"bao khi co|KHI co|khi doc|dot than(?: \w+){0,3} (?:phong|nha)",
 )

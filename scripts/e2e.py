@@ -35,15 +35,50 @@ def shot(page, name):
     print("shot", name, flush=True)
 
 
+def at_end(page, what):
+    """The newest message is in view: nothing is left to scroll."""
+    page.wait_for_timeout(300)
+    left = page.evaluate("(() => { const t = document.querySelector('.talk'); return t.scrollHeight - t.clientHeight - t.scrollTop })()")
+    if left > 2:
+        errors.append(f"{what}: {left:.0f}px of the chat is below the fold")
+
+
 def say(page, text):
     page.locator("textarea").fill(text)
     page.locator("form.compose button[type=submit], form.compose .btn.main").click()
     expect(page.locator(".msg.mine", has_text=text)).to_be_visible()
     expect(page.locator(".dots")).to_have_count(0, timeout=AI)
+    at_end(page, f"after the answer to {text[:20]!r}")
 
 
 with sync_playwright() as p:
     browser = p.chromium.launch(channel="chrome")
+
+    # Somebody in a hurry. First: typing before the page's script has loaded.
+    hurry, held, open_now = page_for(browser, 375), [], []
+    hurry.route("**/_next/static/**/*.js", lambda r: r.continue_() if open_now else held.append(r))
+    hurry.goto(WEB, wait_until="commit")
+    hurry.locator("textarea").fill("I smell gas")
+    expect(hurry.locator("form.compose .btn.main")).to_be_disabled()  # a click now would reload the page
+    open_now.append(True)
+    for route in held:
+        route.continue_()
+    hurry.locator("form.compose .btn.main").click()
+    expect(hurry.locator(".msg.mine")).to_have_text(re.compile("I smell gas"))
+    hurry.context.close()
+
+    # Then: sending while the first load of the chat is still on its way.
+    hurry, held = page_for(browser, 375), []
+    hurry.route("**/api/chat", lambda r: held.append(r) if r.request.method == "GET" and not held else r.continue_())
+    hurry.goto(WEB)
+    hurry.locator("textarea").fill("I smell gas")
+    hurry.locator("form.compose .btn.main").click()
+    expect(hurry.get_by_text("This sounds urgent")).to_be_visible()
+    expect(hurry.locator(".compose .error")).to_have_count(0)
+    held[0].continue_()  # the late answer must not replace the chat
+    hurry.wait_for_timeout(3000)
+    expect(hurry.locator(".msg.mine")).to_have_count(1)
+    hurry.context.close()
 
     customer = page_for(browser, 1440)
     customer.goto(WEB)
@@ -107,6 +142,7 @@ with sync_playwright() as p:
     photo = phone.locator(".msg img")
     expect(photo).to_be_visible()
     assert photo.evaluate("i => i.complete && i.naturalWidth > 0 || new Promise(r => i.onload = () => r(true))")
+    at_end(phone, "after the photo")
     phone.get_by_role("button", name="English").click()
     expect(phone.get_by_text("Your job sheet")).to_be_visible()
 
@@ -115,6 +151,7 @@ with sync_playwright() as p:
     staff.get_by_label("Reply to the customer").fill("Chào bạn, tôi gọi cho bạn ngay.")
     staff.get_by_role("button", name="Send", exact=True).click()
     expect(phone.get_by_text("Chào bạn, tôi gọi cho bạn ngay.")).to_be_visible()
+    at_end(phone, "after the staff reply")
 
     # A WhatsApp request from the demo data: delivery is simulated and says so. Then cancel it.
     staff.locator(".list button", has_text="WhatsApp (simulated)").first.click()

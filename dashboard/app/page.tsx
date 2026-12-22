@@ -55,9 +55,13 @@ export default function CustomerPage() {
   const [busy, setBusy] = useState(false);
   const messageId = useRef<string | null>(null); // kept until the send works, so a retry is not a second message
   const end = useRef<HTMLLIElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const [ready, setReady] = useState(false); // false until this script runs: a click before that would reload the page
   const [wide, setWide] = useState(true);
 
   useEffect(() => {
+    setText((typed) => typed || box.current?.value || ""); // typed before this script ran
+    setReady(true);
     if (navigator.language.startsWith("vi")) setLang("vi");
     const q = matchMedia("(min-width: 861px)");
     const set = () => setWide(q.matches);
@@ -66,8 +70,10 @@ export default function CustomerPage() {
     return () => q.removeEventListener("change", set);
   }, []);
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
-  const count = (chat?.messages.length ?? 0) + (chat?.typing ? 1 : 0);
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [count]);
+  const toEnd = () => { end.current?.scrollIntoView({ block: "end" }); };
+  // Not the number of rows: when an answer takes the place of the dots, that stays the same.
+  const newest = chat?.messages.at(-1)?.id;
+  useEffect(toEnd, [newest, chat?.typing]);
 
   async function send(e?: FormEvent) {
     e?.preventDefault();
@@ -127,7 +133,7 @@ export default function CustomerPage() {
       </header>
 
       {wide ? <aside className="sheet"><h2>{t.sheet}{req && <span className="soft"> {t.nr} {req.id}</span>}</h2>{sheetBody}</aside> : (
-        <details className="sheet" onToggle={() => end.current?.scrollIntoView({ block: "end" })}>
+        <details className="sheet" onToggle={toEnd}>
           <summary><div><h2>{t.sheet}</h2>
             {req && <span className="soft">{t.nr} {req.id}: {past || t.steps[req.status]}</span>}</div></summary>
           {sheetBody}
@@ -142,7 +148,7 @@ export default function CustomerPage() {
               <small>{m.sender === "customer" ? t.you : t[m.sender]}</small>
               {!(m.photo_id && m.body === "[photo]") && <p>{m.body}</p>}
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              {m.photo_id && <img src={`/api/chat/photos/${m.photo_id}`} alt="" />}
+              {m.photo_id && <img src={`/api/chat/photos/${m.photo_id}`} alt="" onLoad={toEnd} />}
             </li>
           ))}
           {chat?.typing && <li className="msg dots"><p><i /><i /><i /><span className="sr">{t.writing}</span></p></li>}
@@ -159,10 +165,10 @@ export default function CustomerPage() {
               if (file) await shrinkPhoto(file).then((p) => { setPhoto(p); setProblem(""); }, () => setProblem(t.photoBad));
             }} />
           </label>
-          <textarea className="field" rows={1} maxLength={2000} value={text} aria-label={t.placeholder} placeholder={t.placeholder}
+          <textarea ref={box} className="field" rows={1} maxLength={2000} value={text} aria-label={t.placeholder} placeholder={t.placeholder}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
-          <button className="btn main" disabled={busy}>{t.send}</button>
+          <button className="btn main" disabled={busy || !ready}>{t.send}</button>
         </form>
       </section>
 

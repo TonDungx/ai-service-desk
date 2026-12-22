@@ -3,9 +3,12 @@ import time
 import uuid
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 from .routes import chat, staff, webhooks
 from .settings import check_startup
+from .text import clean
 
 check_startup()
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -27,6 +30,16 @@ async def request_id(request: Request, call_next):
         log.info("rid=%s %s %s %s %dms", rid, request.method, route, response.status_code,
                  (time.monotonic() - start) * 1000)
     return response
+
+
+@app.exception_handler(RequestValidationError)
+def invalid(request: Request, e: RequestValidationError):
+    """Say what is wrong without sending the visitor's data back: FastAPI's own answer repeats a 10 MB photo."""
+    problems = {str(p["loc"][-1]): p["msg"].removeprefix("Value error, ") for p in e.errors()}
+    if "photo" in problems:
+        problems["photo"] = "The photo is too large. The limit is 2 MB."
+    detail = " ".join(v if k == "photo" else f"{k}: {v}." for k, v in problems.items())
+    return JSONResponse({"detail": clean(detail)[:500]}, 422)
 
 
 @app.get("/healthz")

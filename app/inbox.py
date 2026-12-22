@@ -4,6 +4,8 @@ from .db import tx
 from .settings import env
 
 CLOSED = ["paid", "cancelled"]  # a message after these opens a new request
+AI_READS = 2000  # characters of one message; the web chat allows no more, WhatsApp does
+KEEP = 20_000  # far above what WhatsApp (4,096) and SMS (1,600) can send
 
 
 def add_message(conn, request_id: int, sender: str, body: str) -> int:
@@ -46,8 +48,13 @@ def messages_today(conn, viewer_key: str) -> int:
 def receive(channel: str, customer_ref: str, provider_id: str, body: str,
             viewer_key: str | None = None, photo: tuple[str, bytes] | None = None) -> int | None:
     """Store one customer message exactly once. Returns the request id, or None for a duplicate."""
-    provider_id = f"{channel}:{provider_id}"
-    body = body.strip()[:2000]
+    provider_id, customer_ref = f"{channel}:{text.clean(provider_id)}", text.clean(customer_ref)
+    body = text.clean(body).strip()
+    urgent = text.is_emergency(body)  # on the whole message, before anything is cut
+    if len(body) > KEEP:
+        body = f"{body[:KEEP]}\n[{len(body) - KEEP} more characters were not stored]"
+    if text.is_blank(body):
+        body = "[empty message]"
     with tx("customer") as conn:
         # One at a time per customer, so two quick messages cannot open two requests.
         conn.execute("select pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"{channel}:{customer_ref}",))
@@ -66,13 +73,16 @@ def receive(channel: str, customer_ref: str, provider_id: str, body: str,
 
         # Keywords first, in this same transaction: this works even when the AI is down.
         takeover = req["human_takeover"]
-        if text.is_emergency(body) and not (req["is_emergency"] and takeover):
+        if urgent and not (req["is_emergency"] and takeover):
             conn.execute("update requests set is_emergency = true where id = %s", (rid,))
             hand_over(conn, rid, "emergency")
             takeover = True
         elif not takeover and req["status"] != "requested":
             # Intake is over. "Yes, I accept the quote" needs somebody who can act on it.
             hand_over(conn, rid, "handoff")
+            takeover = True
+        elif not takeover and len(body) > AI_READS:
+            hand_over(conn, rid, "handoff")  # the AI would miss the end of it
             takeover = True
         elif not takeover and messages_today(conn, req["viewer_key"]) > int(env("DAILY_MESSAGE_LIMIT", "10")):
             hand_over(conn, rid, "limit")

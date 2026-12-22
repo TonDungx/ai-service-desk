@@ -1,4 +1,4 @@
--- What the running app needs on top of the spec's schema.
+-- What the running app needs on top: the inbox, delivery state, photos and row level security.
 alter table requests
   add column preferred_time text,                   -- asked for separately, or the model forgets it
   add column viewer_key text,                       -- who to count for the daily limit

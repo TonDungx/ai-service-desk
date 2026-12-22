@@ -1,16 +1,26 @@
 """The dispatch board. Every status change goes through the database trigger."""
 import hmac
+from typing import Annotated
 
 import psycopg
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
-from .. import inbox, security, worker
+from .. import inbox, security, text, worker
 from ..db import tx
 from ..settings import env, flag
-from .chat import photo_response, set_cookie
+from .chat import Text, photo_response, set_cookie
 
 HOURS_12 = 12 * 3600
+
+
+def _filled(value: str) -> str:
+    if text.is_blank(value):
+        raise ValueError("write something first")
+    return value.strip()
+
+
+Filled = Annotated[Text, AfterValidator(_filled)]  # more than spaces
 
 
 def staff_name(desk_staff: str | None = Cookie(None)) -> str:
@@ -25,8 +35,8 @@ router = APIRouter(prefix="/api/staff", dependencies=[Depends(staff_name)])
 
 
 class Login(BaseModel):
-    name: str = Field(min_length=1, max_length=60)
-    password: str
+    name: Filled = Field(max_length=60)
+    password: Text
 
 
 # ponytail: one shared password, no lockout. Use real accounts (Supabase Auth) before real customers.
@@ -35,7 +45,7 @@ def login(body: Login, response: Response):
     expected = env("STAFF_PASSWORD")
     if not expected or not hmac.compare_digest(body.password.encode(), expected.encode()):
         raise HTTPException(401, "Wrong password.")
-    set_cookie(response, "desk_staff", security.sign("staff", HOURS_12, name=body.name.strip()), HOURS_12)
+    set_cookie(response, "desk_staff", security.sign("staff", HOURS_12, name=body.name), HOURS_12)
     return {"ok": True}
 
 
@@ -108,7 +118,7 @@ def change(rid: int, name: str, sql: str, params: tuple, refused: str, then=None
         with tx(f"staff {name}") as conn:
             if not conn.execute(sql, (*params, rid)).fetchone():
                 raise HTTPException(409, refused)
-            conn.execute("update requests set needs_person = false where id = %s", (rid,))
+            conn.execute("update requests set needs_person = false, staff_actions = staff_actions + 1 where id = %s", (rid,))
             if then:
                 then(conn)
     except psycopg.errors.RaiseException as e:
@@ -122,8 +132,8 @@ def queue(rid: int, template: str):
     return lambda conn: conn.execute("insert into outbox (request_id, template) values (%s, %s)", (rid, template))
 
 
-class Text(BaseModel):
-    text: str = Field(min_length=1, max_length=2000)
+class Reply(BaseModel):
+    text: Filled = Field(max_length=2000)
 
 
 class Quote(BaseModel):
@@ -131,7 +141,7 @@ class Quote(BaseModel):
 
 
 class Contractor(BaseModel):
-    name: str = Field(min_length=1, max_length=80)
+    name: Filled = Field(max_length=80)
 
 
 class Takeover(BaseModel):
@@ -139,13 +149,13 @@ class Takeover(BaseModel):
 
 
 class Status(BaseModel):
-    to: str
+    to: Text
 
 
 @router.post("/requests/{rid}/reply")
-def reply(rid: int, body: Text, name: str = Depends(staff_name)):
+def reply(rid: int, body: Reply, name: str = Depends(staff_name)):
     return change(rid, name, "update requests set human_takeover = true where id = %s returning id", (),
-                  "No such request.", lambda conn: inbox.add_message(conn, rid, "staff", body.text.strip()))
+                  "No such request.", lambda conn: inbox.add_message(conn, rid, "staff", body.text))
 
 
 @router.post("/requests/{rid}/takeover")
@@ -164,7 +174,7 @@ def quote(rid: int, body: Quote, name: str = Depends(staff_name)):
 @router.post("/requests/{rid}/contractor")
 def assign(rid: int, body: Contractor, name: str = Depends(staff_name)):
     return change(rid, name, "update requests set contractor = %s where id = %s and status = 'approved' returning id",
-                  (body.name.strip(),), "A contractor can only be chosen after the quote is approved.")
+                  (body.name,), "A contractor can only be chosen after the quote is approved.")
 
 
 @router.post("/requests/{rid}/status")

@@ -27,6 +27,13 @@ def unsign(kind: str, token: str | None) -> dict | None:
     return body if body["kind"] == kind and body["exp"] > time.time() else None
 
 
+def first_chat(message_id: str) -> str:
+    """The chat cookie for a browser that has none yet. Made from the random id of its first message, so when
+    the answer is lost and the browser tries again, it gets the same chat back."""
+    key = env("SECRET_KEY", DEV_SECRET).encode()
+    return base64.urlsafe_b64encode(hmac.new(key, f"chat:{message_id}".encode(), hashlib.sha256).digest()).decode().rstrip("=")
+
+
 def pseudonym(value: str) -> str:
     """Counts a visitor without storing their IP address."""
     return _mac(f"viewer:{value}")[:32]

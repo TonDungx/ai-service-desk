@@ -1,20 +1,35 @@
 """The public web chat, and the page a contractor opens from a link."""
 import base64
-import binascii
+import io
 import secrets
+import warnings
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Cookie, HTTPException, Request, Response
-from pydantic import BaseModel, Field
+from PIL import Image
+from pydantic import BaseModel, BeforeValidator, Field
 
-from .. import inbox, security, worker
+from .. import inbox, security, text, worker
 from ..channels import web
 from ..db import tx
 from ..settings import channel_mode, env, flag, is_production, llm_mode
 
 router = APIRouter(prefix="/api")
 MAX_PHOTO = 2_000_000
-PHOTO_TYPES = {b"\xff\xd8\xff": "image/jpeg", b"\x89PNG\r\n\x1a\n": "image/png"}
+Text = Annotated[str, BeforeValidator(text.clean)]
+
+
+def photo_type(data: bytes) -> str | None:
+    """Decode the whole picture: the first bytes alone prove nothing."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)  # a small file that unpacks to gigabytes
+            with Image.open(io.BytesIO(data), formats=("JPEG", "PNG")) as picture:
+                picture.load()
+                return "image/png" if picture.format == "PNG" else "image/jpeg"
+    except Exception:  # Pillow raises many kinds of error for broken files
+        return None
 
 
 def photo_response(row: dict | None) -> Response:
@@ -35,9 +50,8 @@ def config():
 
 
 @router.get("/chat")
-def read_chat(response: Response, desk_chat: str | None = Cookie(None)):
-    if not web.verify(desk_chat):
-        set_cookie(response, "desk_chat", secrets.token_urlsafe(32), 30 * 86400)
+def read_chat(desk_chat: str | None = Cookie(None)):
+    if not web.verify(desk_chat):  # the first message sets the cookie; doing it here too would race with that
         return {"request": None, "messages": []}
     with tx() as conn:
         req = inbox.current_request(conn, "web", desk_chat)
@@ -66,38 +80,44 @@ def visitor(request: Request, cookie: str) -> str:
     if flag("TRUST_PROXY"):
         return request.headers.get("x-forwarded-for", "").split(",")[-1].strip() or request.client.host
     if is_production():
-        return request.client.host  # perhaps the proxy, shared by everyone: too strict beats no limit
+        return request.client.host  # not reached through a normal start, see check_startup
     return cookie  # on your own machine every visitor has the same address
 
 
 class ChatMessage(BaseModel):
     id: UUID  # made by the browser, so a retry is not stored twice
-    body: str = Field("", max_length=2000)
+    body: Text = Field("", max_length=2000)
     photo: str | None = Field(None, max_length=MAX_PHOTO * 4 // 3 + 4)  # base64
 
 
 @router.post("/chat")
-def send_chat(msg: ChatMessage, request: Request, desk_chat: str | None = Cookie(None)):
-    if not web.verify(desk_chat):
-        raise HTTPException(400, "Reload the page to start a chat.")
+def send_chat(msg: ChatMessage, request: Request, response: Response, desk_chat: str | None = Cookie(None)):
     photo = None
     if msg.photo:
         try:
             data = base64.b64decode(msg.photo, validate=True)
-        except binascii.Error:
+        except ValueError:
             raise HTTPException(400, "The photo could not be read.")
-        mime = next((m for magic, m in PHOTO_TYPES.items() if data.startswith(magic)), None)
+        mime = photo_type(data)
         if mime is None:
-            raise HTTPException(400, "Use a JPEG or PNG photo.")
+            raise HTTPException(400, "This photo could not be opened. Use a JPEG or PNG.")
         photo = (mime, data)
-    if not msg.body.strip() and not photo:
+    if text.is_blank(msg.body) and not photo:
         raise HTTPException(400, "Write a message or attach a photo.")
+    if not web.verify(desk_chat):
+        desk_chat = security.first_chat(str(msg.id))
+        set_cookie(response, "desk_chat", desk_chat, 30 * 86400)
     viewer = security.pseudonym(visitor(request, desk_chat))
-    with tx() as conn:
-        # The daily limit only stops AI calls. This one stops filling the database.
-        if inbox.messages_today(conn, viewer) >= 10 * int(env("DAILY_MESSAGE_LIMIT", "10")):
-            raise HTTPException(429, "Too many messages today. Please try again tomorrow.")
-    inbox.receive("web", desk_chat, str(msg.id), msg.body.strip() or "[photo]", viewer, photo)
+    if not text.is_emergency(msg.body):
+        with tx() as conn:
+            # The daily limit only stops AI calls. This one stops filling the database. Never an emergency,
+            # and never what comes after one: "5 Pine Court, second floor" may be the message that matters.
+            open_now = inbox.current_request(conn, "web", desk_chat)
+            urgent = open_now and open_now["is_emergency"] and open_now["status"] not in inbox.CLOSED
+            if not urgent and inbox.messages_today(conn, viewer) >= 10 * int(env("DAILY_MESSAGE_LIMIT", "10")):
+                raise HTTPException(429, "Too many messages today. Please try again tomorrow. "
+                                         "In an emergency, call your local emergency number.")
+    inbox.receive("web", desk_chat, str(msg.id), "[photo]" if text.is_blank(msg.body) else msg.body, viewer, photo)
     if flag("INLINE_WORKER"):
         worker.run_once()
     return {"ok": True}
