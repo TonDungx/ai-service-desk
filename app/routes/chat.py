@@ -49,7 +49,7 @@ def read_chat(response: Response, desk_chat: str | None = Cookie(None)):
                where m.request_id = %s and m.held_reason is null order by m.id""", (req["id"],)).fetchall()
         waiting = conn.execute("select 1 from messages where request_id = %s and sender = 'customer' "
                                "and processed_at is null limit 1", (req["id"],)).fetchone()
-    return {"request": {k: req[k] for k in ("id", "status", "category", "address", "details", "human_takeover",
+    return {"request": {k: req[k] for k in ("id", "status", "category", "address", "details", "preferred_time", "human_takeover",
                                             "is_emergency", "quote_cents", "contractor")},
             "messages": messages, "typing": bool(waiting)}
 
@@ -114,7 +114,7 @@ def chat_photo(photo_id: int, desk_chat: str | None = Cookie(None)):
 
 def job_for(conn, token: str) -> dict:
     claims = security.unsign("job", token)
-    row = claims and conn.execute("select id, category, address, details, contractor, status from requests "
+    row = claims and conn.execute("select id, category, address, details, preferred_time, contractor, status from requests "
                                   "where id = %s and contractor = %s", (claims["id"], claims["contractor"])).fetchone()
     if not row:
         raise HTTPException(404, "This link has expired or the job was given to someone else.")

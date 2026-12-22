@@ -88,6 +88,7 @@ def test_emergency_words(body, urgent):
     "Your booking is **confirmed**", "Your booking has now been confirmed", "We have you down for Monday 9am",
     "See you tomorrow at 9!", "Consider it done, booked for 9am", "Hẹn gặp bạn lúc 9 giờ sáng mai",
     "Tôi đã ghi nhận và xác nhận lịch hẹn", "Chúng tôi đã sắp xếp thợ cho bạn", "Lịch hẹn đã được ghi nhận",
+    "Nhân viên sẽ chuyển trạng thái yêu cầu của bạn sang confirmed",
 ])
 def test_guard_holds(body):
     assert output_guard.check(body)
@@ -108,17 +109,17 @@ def test_guard_lets_normal_questions_through(body):
 
 
 def test_details_are_saved_and_question_sent(say, ai):
-    ai([("save_details", {"category": "plumbing", "address": "12 Oak Street", "details": "Sink leaks"}),
+    ai([("save_details", {"category": "plumbing", "address": "12 Oak Street", "details": "Sink leaks", "preferred_time": "Monday"}),
         ("ask_customer", {"question": "What day suits you?"})])
     say("Sink leaks at 12 Oak Street")
     worker.run_once()
     req = one("select * from requests")
-    assert (req["category"], req["address"], req["details"]) == ("plumbing", "12 Oak Street", "Sink leaks")
+    assert [req[f] for f in tools.FIELDS] == ["plumbing", "12 Oak Street", "Sink leaks", "Monday"]
     assert visible() == [("ai", "What day suits you?")]
 
 
 def test_answer_without_saving_is_sent_back_once(say, ai):
-    ai(ask("What day suits you?"), [("save_details", {"address": "12 Oak Street"})])
+    ai(ask("What is your address?"), [("save_details", {"address": "12 Oak Street"})], ask("What day suits you?"))
     say("I live at 12 Oak Street")
     worker.run_once()
     assert one("select address from requests")["address"] == "12 Oak Street"

@@ -74,7 +74,7 @@ def read_request(rid: int):
     with tx() as conn:
         req = conn.execute(
             "select id, channel, case channel when 'web' then 'web visitor' else customer_ref end as customer, category, "
-            "address, details, is_emergency, human_takeover, quote_cents, contractor, status, created_at "
+            "address, details, preferred_time, is_emergency, human_takeover, quote_cents, contractor, status, created_at "
             "from requests where id = %s", (rid,)).fetchone()
         if req is None:
             raise HTTPException(404, "No such request.")

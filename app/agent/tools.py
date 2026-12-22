@@ -7,6 +7,10 @@ from ..text import plain
 CATEGORIES = ["plumbing", "electrical", "heating_cooling", "appliance", "carpentry", "painting", "cleaning", "other"]
 
 
+FIELDS = ("category", "address", "details", "preferred_time")
+NEEDED = {"details": "the problem", "address": "the address", "preferred_time": "a preferred day and time"}
+
+
 def _tool(name: str, description: str, properties: dict, required: list[str]) -> dict:
     return {"type": "function", "function": {
         "name": name, "description": description,
@@ -17,7 +21,8 @@ TOOLS = [
     _tool("save_details", "Save what the customer has told you so far. Call it whenever they give new information.", {
         "category": {"type": "string", "enum": CATEGORIES},
         "address": {"type": "string", "description": "Exactly as the customer wrote it. Leave out if not given."},
-        "details": {"type": "string", "description": "The problem and the preferred time, in the customer's language."},
+        "details": {"type": "string", "description": "What is wrong or needs doing, in the customer's language."},
+        "preferred_time": {"type": "string", "description": "Day and time that suit the customer, in their words."},
     }, []),
     _tool("ask_customer", "Send the customer one short message or question.", {
         "question": {"type": "string"},
@@ -41,7 +46,7 @@ def came_from_customer(address: str, customer_text: str) -> bool:
 
 
 def save_details(request_id: int, args: dict, customer_text: str) -> str:
-    values = {k: str(args[k]).strip()[:1000] for k in ("category", "address", "details") if args.get(k)}
+    values = {k: str(args[k]).strip()[:1000] for k in FIELDS if args.get(k)}
     notes = []
     if values.get("category") not in CATEGORIES:
         values.pop("category", None)
@@ -52,17 +57,23 @@ def save_details(request_id: int, args: dict, customer_text: str) -> str:
         with ai_tx(request_id) as conn:
             old = conn.execute("select details from requests where id = %s", (request_id,)).fetchone()["details"]
             if old and "details" in values:
-                # "Friday afternoon" must add to "The sink leaks", not replace it.
+                # "It is under the window" must add to "The sink leaks", not replace it.
                 new, before = set(_words(values["details"])), _words(old)
                 if sum(w in new for w in before) < len(before) * 0.5:
                     values["details"] = f"{old.rstrip('. ')}. {values['details']}"[:1000]
             row = conn.execute(
                 """update requests set category = coalesce(%(category)s, category),
-                          address = coalesce(%(address)s, address), details = coalesce(%(details)s, details)
-                   where id = %(id)s and status = 'requested' returning id""",
-                {"category": None, "address": None, "details": None, **values, "id": request_id}).fetchone()
-        notes.insert(0, f"Saved: {', '.join(values)}." if row else
-                     "Not saved: staff are already working on this request. Use escalate for changes.")
+                          address = coalesce(%(address)s, address), details = coalesce(%(details)s, details),
+                          preferred_time = coalesce(%(preferred_time)s, preferred_time)
+                   where id = %(id)s and status = 'requested' returning *""",
+                {**dict.fromkeys(FIELDS), **values, "id": request_id}).fetchone()
+        if row:
+            missing = [label for field, label in NEEDED.items() if not row[field]]
+            notes.insert(0, f"Saved: {', '.join(values)}.")
+            notes.append(f"Now use ask_customer to ask for {missing[0]}." if missing else
+                         "Everything needed is known. Use ask_customer to thank them and say staff will reply with a quote.")
+        else:
+            notes.insert(0, "Not saved: staff are already working on this request. Use escalate for changes.")
     return " ".join(notes) or "Nothing to save."
 
 

@@ -1,5 +1,6 @@
 -- What the running app needs on top of the spec's schema.
 alter table requests
+  add column preferred_time text,                   -- asked for separately, or the model forgets it
   add column viewer_key text,                       -- who to count for the daily limit
   add column needs_person boolean not null default false,  -- waiting for staff; any staff action clears it
   add column created_at timestamptz not null default now();
@@ -18,6 +19,8 @@ create table attachments (
   mime text not null,
   data bytea not null
 );
+
+grant update (preferred_time) on requests to ai_agent;
 
 create index on requests (channel, customer_ref);
 create index on requests (viewer_key);

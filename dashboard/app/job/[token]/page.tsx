@@ -3,7 +3,7 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 import { api, CATEGORY, Status, usePoll } from "../../lib";
 
-type Job = { id: number; category: string | null; address: string | null; details: string | null; contractor: string; status: Status };
+type Job = { id: number; category: string | null; address: string | null; details: string | null; preferred_time: string | null; contractor: string; status: Status };
 
 export default function JobPage() {
   const { token } = useParams<{ token: string }>();
@@ -18,7 +18,8 @@ export default function JobPage() {
         <dl>
           <div><dt>Type of work</dt><dd>{job.category ? CATEGORY[job.category]?.[0] : "Not given"}</dd></div>
           <div><dt>Address</dt><dd>{job.address ?? "Ask the office"}</dd></div>
-          <div><dt>Problem and preferred time</dt><dd>{job.details ?? "Ask the office"}</dd></div>
+          <div><dt>Problem</dt><dd>{job.details ?? "Ask the office"}</dd></div>
+          <div><dt>Preferred time</dt><dd>{job.preferred_time ?? "Ask the office"}</dd></div>
         </dl>
         {job.status === "approved" ? (
           <button className="btn main" onClick={() => api(`/job/${token}/accept`, {}).then(reload, (e) => setProblem(e.message))}>Accept this job</button>

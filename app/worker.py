@@ -26,6 +26,7 @@ def ask_ai(request: dict, history: list[dict], usage: dict | None = None) -> tup
     deadline = time.monotonic() + float(env("LLM_TIMEOUT", "90"))
     # Small models often answer without saving what they were told, or write the tool call as text.
     # So the first answer that comes without a save waits as a draft for one round that offers only save_details.
+    # If that round saves something, the model answers again knowing it; otherwise the draft goes out.
     offered, draft, save_asked = tools.TOOLS, "", False
     for _ in range(MAX_ROUNDS):
         left = deadline - time.monotonic()
@@ -38,13 +39,13 @@ def ask_ai(request: dict, history: list[dict], usage: dict | None = None) -> tup
             usage["calls"] = usage.get("calls", 0) + 1
         reply = result["message"]
         messages.append(reply)
-        calls, question = reply.get("tool_calls") or [], ""
+        calls, question, saved = reply.get("tool_calls") or [], "", False
         if not calls and offered is tools.TOOLS:
             question = (reply.get("content") or "").strip()
         for call in calls:
             name, args = call["function"]["name"], call["function"].get("arguments") or {}
             if name == "save_details":
-                output, save_asked = tools.save_details(request["id"], args, said), True
+                output, saved, save_asked = tools.save_details(request["id"], args, said), True, True
             elif name == "escalate":
                 tools.escalate(request["id"], args)
                 return "escalated", ""
@@ -55,13 +56,15 @@ def ask_ai(request: dict, history: list[dict], usage: dict | None = None) -> tup
             messages.append({"role": "tool", "tool_name": name, "tool_call_id": call.get("id"), "content": output})
         if output_guard.check(question) != "internal text":
             draft = question or draft
-        if save_asked and draft:
+        if save_asked and draft and (question or not saved):
             return "reply", draft
         if save_asked:
             offered = tools.TOOLS
         else:
             offered, save_asked = SAVE_ONLY, True
             messages.append({"role": "system", "content": NUDGE})
+    if draft:
+        return "reply", draft
     raise llm.LLMError("no answer within the round or time limit")
 
 

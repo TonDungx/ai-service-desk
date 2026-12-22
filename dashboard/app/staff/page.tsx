@@ -7,7 +7,7 @@ type Row = {
   human_takeover: boolean; status: Status; last_body: string | null; last_at: string | null; send_failed: boolean; needs_person: boolean;
 };
 type Detail = {
-  id: number; channel: Row["channel"]; customer: string; category: string | null; address: string | null; details: string | null;
+  id: number; channel: Row["channel"]; customer: string; category: string | null; address: string | null; details: string | null; preferred_time: string | null;
   is_emergency: boolean; human_takeover: boolean; quote_cents: number | null; contractor: string | null; status: Status;
   messages: Message[]; moves: Status[]; job_token: string | null;
   unsent: { id: number; template: string; attempts: number; last_error: string | null }[];
@@ -166,7 +166,8 @@ function Request({ id, label, close, changed }: { id: number; label: (c: Row["ch
           <dl>
             <div><dt>Type of work</dt><dd className={r.category ? "" : "blank"}>{r.category ? CATEGORY[r.category]?.[0] : "Not known yet"}</dd></div>
             <div><dt>Address</dt><dd className={r.address ? "" : "blank"}>{r.address ?? "Not known yet"}</dd></div>
-            <div><dt>Problem and preferred time</dt><dd className={r.details ? "" : "blank"}>{r.details ?? "Not known yet"}</dd></div>
+            <div><dt>Problem</dt><dd className={r.details ? "" : "blank"}>{r.details ?? "Not known yet"}</dd></div>
+            <div><dt>Preferred time</dt><dd className={r.preferred_time ? "" : "blank"}>{r.preferred_time ?? "Not known yet"}</dd></div>
             {r.quote_cents && <div><dt>Quote</dt><dd>{money(r.quote_cents)}</dd></div>}
             {r.contractor && <div><dt>Contractor</dt><dd>{r.contractor}</dd></div>}
           </dl>

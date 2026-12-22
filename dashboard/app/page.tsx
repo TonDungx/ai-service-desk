@@ -4,7 +4,7 @@ import { api, CATEGORY, Config, Message, money, shrinkPhoto, Status, usePoll } f
 
 type Chat = {
   request: null | {
-    id: number; status: Status; category: string | null; address: string | null; details: string | null;
+    id: number; status: Status; category: string | null; address: string | null; details: string | null; preferred_time: string | null;
     human_takeover: boolean; is_emergency: boolean; quote_cents: number | null; contractor: string | null;
   };
   messages: Message[]; typing?: boolean;
@@ -12,7 +12,7 @@ type Chat = {
 
 const T = {
   en: {
-    sheet: "Your job sheet", nr: "Request", trade: "Type of work", address: "Address", details: "Problem and preferred time",
+    sheet: "Your job sheet", nr: "Request", trade: "Type of work", address: "Address", details: "Problem", time: "Preferred time",
     blank: "Filled in as you chat", quote: "Quote", contractor: "Contractor",
     hello: "Hello! Tell me what needs fixing. Your address, a time that suits you and a photo all help.",
     placeholder: "Describe the problem", send: "Send", photo: "Add photo", removePhoto: "Remove photo", photoReady: "Photo attached.",
@@ -27,7 +27,7 @@ const T = {
     staffLink: "Staff", other: "Tiếng Việt",
   },
   vi: {
-    sheet: "Phiếu sửa chữa của bạn", nr: "Yêu cầu số", trade: "Loại công việc", address: "Địa chỉ", details: "Sự cố và thời gian thuận tiện",
+    sheet: "Phiếu sửa chữa của bạn", nr: "Yêu cầu số", trade: "Loại công việc", address: "Địa chỉ", details: "Sự cố", time: "Thời gian thuận tiện",
     blank: "Sẽ được điền khi bạn trò chuyện", quote: "Báo giá", contractor: "Thợ phụ trách",
     hello: "Xin chào! Bạn cần sửa gì? Bạn cho biết thêm địa chỉ, thời gian thuận tiện, và gửi ảnh nếu có nhé.",
     placeholder: "Mô tả sự cố", send: "Gửi", photo: "Thêm ảnh", removePhoto: "Bỏ ảnh", photoReady: "Đã đính kèm ảnh.",
@@ -99,6 +99,7 @@ export default function CustomerPage() {
         {field(t.trade, req?.category && CATEGORY[req.category]?.[lang === "en" ? 0 : 1])}
         {field(t.address, req?.address)}
         {field(t.details, req?.details)}
+        {field(t.time, req?.preferred_time)}
         {req?.quote_cents ? field(t.quote, money(req.quote_cents)) : null}
         {req?.contractor && at >= 3 ? field(t.contractor, req.contractor) : null}
       </dl>

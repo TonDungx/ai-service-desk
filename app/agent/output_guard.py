@@ -20,7 +20,7 @@ _RULES = {
         r"\bda (duoc )?(ghi nhan va )?(xac nhan|dat lich|len lich|duyet|chot|xep lich|sap xep|chap nhan|dat cho)\b|"
         r"\b(lich|lich hen) da duoc ghi nhan\b|\bhen gap\b|"
         rf"{_NOT}\bduoc xac nhan\b(?! (boi|sau|khi))|"
-        r"\b(xac nhan|dat lich|chot lich) thanh cong\b|"
+        r"\b(xac nhan|dat lich|chot lich) thanh cong\b|\b(sang|thanh) confirmed\b|"
         r"\b(toi|chung toi|em|minh)( xin)? (xac nhan|chot) (lich|don|yeu cau|dat|viec|cuoc)\b"
     ),
     "promise": re.compile(
