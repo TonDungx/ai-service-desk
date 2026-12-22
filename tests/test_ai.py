@@ -175,11 +175,13 @@ def test_escalate_leaves_a_note_only_staff_can_read(say, ai):
 
 
 def test_danger_seen_only_by_the_ai_is_escalated(say, ai):
-    ai(facts={"details": "Water runs onto the fuse box", "is_emergency": True})
-    say("Water runs right onto the fuse box")
+    danger = "The big oak now leans on our bedroom window"
+    assert not text.is_emergency(danger)  # no keyword, so only the AI can catch it
+    ai(facts={"details": danger, "is_emergency": True})
+    say(danger)
     worker.run_once()
     req = one("select * from requests")
-    assert req["is_emergency"] and req["human_takeover"] and req["details"] == "Water runs onto the fuse box"
+    assert req["is_emergency"] and req["human_takeover"] and req["details"] == danger
     assert visible() == [("system", text.NOTICES["emergency"]["en"])]
 
 

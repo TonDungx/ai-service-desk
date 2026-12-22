@@ -3,40 +3,178 @@ import re
 import unicodedata
 
 
+def clean(value):
+    """Drop what a database or a screen cannot hold: control characters and halves of a broken emoji."""
+    if not isinstance(value, str):
+        return value
+    value = value.encode("utf-8", "replace" if value.isascii() else "surrogatepass").decode("utf-8", "replace")
+    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", value)
+
+
+def is_blank(value: str) -> bool:
+    """True when nothing would be visible: only spaces, control or zero-width characters."""
+    return all(c.isspace() or unicodedata.category(c) in ("Cc", "Cf") for c in value)
+
+
 def plain(text: str) -> str:
     """Lower case without Vietnamese accents: 'Chập điện' -> 'chap dien'."""
     text = unicodedata.normalize("NFD", text.lower().replace("đ", "d").replace("Đ", "d"))
     return "".join(c for c in text if not unicodedata.combining(c))
 
 
-# Matched with accents, because without them they mean something harmless too
-# ("máy lạnh không chạy" = the AC does not run; "cháy" = on fire).
-_ACCENTED = re.compile(r"\b(cháy|khói|ngập|nổ|sập)\b")
-_PLAIN = re.compile(
-    r"\b("
-    r"(mui|ro|ro ri|xi|hoi) (khi )?(gas|ga)|"
-    r"chap (dien|mach|chay)|dien giat|giat dien|ro dien|toe lua|tia lua|boc khoi|boc chay|"
-    r"chay nha|hoa hoan|khet|ngap nuoc|ngap nha|nuoc ngap|"
-    r"smell(s|ing|ed)? (\w+ ){0,3}gas|gas (leak\w*|smell\w*|odou?r)|leak\w* gas|"
-    r"smell\w* (\w+ ){0,3}(burning|smoke)|burning smell|"
-    r"fire|flames?|smoke|smoking|spark(s|ing|ed)?|short circuit\w*|electrocut\w*|"
-    r"collaps\w*|trapped|injured|bleeding|cuu (voi|toi)|bi thuong|"
-    r"electric(al)? shock\w*|flood(s|ed|ing)?|carbon monoxide"
-    r")\b"
+# --- Emergencies -----------------------------------------------------------------------------
+# Most dangers are two words near each other, in either order: a thing (gas, wires, ceiling) and what is
+# happening to it (leaks, sparks, falls). Listing whole phrases misses "gas bị rò" when it knows "rò gas".
+#
+# Accents matter: "cháy" is on fire, "chạy" runs, "chảy" drips, and typed without accents all three are
+# "chay". So a word below is compared as: CHAY = written "cháy"; chay = typed without accents, meaning
+# unknown, needs more context; chạy and chảy = neither.
+_DANGER = set("cháy khói nổ sập ngập tràn vỡ đổ lửa giật rò xì hở mùi bể máu cứu đè bỏng ngất rơi khí phụt ầm gãy ngã té".split())
+_UNSURE = {plain(w) for w in _DANGER}
+
+
+def _word(w: str) -> str:
+    p = plain(w)
+    if w in _DANGER:
+        return p.upper()
+    return p + "_" if p in _UNSURE and p != w else p
+
+
+def _words(text: str) -> str:
+    """One space between words, ' . ' between sentences, nothing else."""
+    text = unicodedata.normalize("NFC", text.lower()).replace("’", "'").replace("'", "")
+    return " ".join(["", *(_word(w) if w[0].isalnum() else "." for w in re.findall(r"[^\W_]+|[.;?!]+", text)), ""])
+
+
+def _near(a: str, b: str, gap: int) -> str:
+    """a and b in either order, at most `gap` words between, in one sentence."""
+    between = rf"(?: \w+){{0,{gap}}} "
+    return rf"(?:{a}){between}(?:{b})|(?:{b}){between}(?:{a})"
+
+
+def _any(*rules: str) -> re.Pattern:
+    return re.compile("|".join(rf"(?<= )(?:{r})(?= )" for r in rules))
+
+
+# Checked first. The noise an alarm makes is an emergency; the alarm itself is not, and is removed below.
+_ALARM = _any(
+    _near(r"(?:smoke|fire|co|gas|monoxide) (?:alarm|detector)s?|(?:may|chuong|coi) bao \w+(?: co)?",
+          r"going off|went off|goes off|ringing|scream\w*|blaring|sounding|keu|reo|hu|ru", 4),
+)
+# Harmless uses of danger words. Removed before the rules run, so the rest of the message still counts.
+_RUNS = re.compile(r"( (?:may|quat|nuoc|voi|dong ho|dieu hoa|tu lanh)(?: (?!boc |bi |phat )\w+){0,5} chay)(?= )")
+_HARMLESS = _any(
+    r"may giat|(?:may )?(?:hut|khu) (?:mui|khoi)(?: bep)?|(?:hut|khu) (?:MUI|KHOI)|ong (?:khoi|KHOI)(?! (?:bay|day))",
+    r"(?:mau )?(?:xam|ghi) (?:khoi|KHOI)|mau (?:khoi|KHOI)",
+    r"(?:bao|chua|phong|chong|dap) (?:chay|CHAY|khoi|KHOI)|(?:chay|CHAY)(?: cai)? (?:noi|chao|xoong)",
+    r"bong_?(?: den)?(?: \w+){0,3} (?:chay|CHAY)(?! (?:no|NO|lan))|(?:chay|CHAY) (?:bong_?|cau chi)|cau chi(?: \w+){0,2} (?:chay|CHAY)",
+    r"(?:noi|chao|xoong)(?: \w+)? (?:chay|CHAY)(?: \w+){0,2} day|(?:gia|danh|bat|len) (?:lua|LUA)",
+    r"(?:khong|ko|k|chua|noi|nhin) (?:ro)(?! ri)|ro rang|(?:ri|gi) set|(?:SAP|sap) (?:nguon|mang|xep)|may tinh(?: bi)? SAP",
+    r"khong (?:the )?(?:NO|no)(?: may)?|(?:NO|no) may|(?:den|dien)(?: \w+)? chap chon|chap chon",
+    r"(?:ga|gas) (?:giuong|goi|nem|trai giuong|lanh)|(?:drap|bo) ga|voi (?:phun|PHUN)|phun son",
+    r"(?:smoke|fire|co|gas|carbon monoxide) (?:alarm|detector|sensor)s?",
+    r"fire (?:door|place|pit|extinguisher|escape|blanket|rated|proof|resistant|station|wood)s?|(?:wont|doesnt|not) fire",
+    r"can ho|(?:giup|dong|hang) ho|khong(?: co| ra| len)? (?:lua|LUA)|den(?: \w+){0,3} lo mo|voi xit|spray (?:hose|head)|hose spray|"
+    r"DO (?:be tong|mo hoi|rac|day|keo|dau|muc)|(?:not|isnt|no)(?: an?)? emergency|emergency (?:light|exit)s?|khong (?:phai )?khan cap",
+    r"flood ?lights?|spark plugs?|ignit\w*(?: \w+){0,3} spark\w*|(?:wood|log) burning|burn(?:t|ed) out|ceasefire",
+)
+
+_GAS = r"gas|gaz|ga|propane|butane|lpg|khi dot"
+_ELECTRIC = (r"dien(?! (?:thoai|tu|nuoc|may|lanh))|o cam|o dien|day dien|cong tac|cau dao|aptomat|at to mat|phich cam|"
+             r"binh nong(?: lanh)?|may nuoc nong")
+_WIRING = r"wires?|wiring|cables?|sockets?|outlets?|plugs?|switch(?:es)?|panel|breakers?|fuse ?box|electric\w*"
+_HOUSE = r"tran|tran_|tuong|mai|mai ton|la phong|thach cao|ban cong|xa go|san nha|nen nha|cau thang|be tong|dam nha|cua cuon"
+_BUILDING = r"ceiling|roof|wall|balcony|beam|floor|stairs?|staircase|chimney|porch|plaster"
+_PERSON = (r"mum|mom|mother|dad|father|son|daughter|baby|child|children|kids?|husband|wife|grand\w+|man|woman|"
+           r"someone|somebody|person|people|he|she|i|we|they")
+_NGUOI = r"nguoi|be|be_|con|chau|me|bo|ba|ong|chong|vo|vo_|dua|toi|minh|em|chi|anh"
+
+_EMERGENCY = _any(
+    # Gas
+    _near(_GAS, r"mui|MUI|ngui|ro|RO|ro ri|ri|xi|XI|ho|HO|phun|xit|PHUT|phut (?:ra|manh)|thoat|nong nac|NO|khoan trung|"
+                r"\w*smell\w*|lea?e?k\w*|odou?rs?|stink\w*|stench|reek\w*|hiss\w*|escap\w*|coming out|blowing|everywhere", 8),
+    r"(?:trung|dut|thung|VO|vo|BE) (?:\w+ )?(?:ong|day) (?:dan )?(?:gas|ga)|(?:hit|cut|drilled|burst)(?: \w+){0,3} gas (?:pipe|line|main)",
+    r"theres gas|there is gas|(?:co|nghe|thay) hoi (?:gas|ga)|left (?:the )?gas on|rotten eggs?|trung thoi|fumes|(?:KHI|khi) (?:\w+ )?(?:PHUT|phut ra|xit|xi|XI)",
+    # Fire and smoke
+    r"CHAY|KHOI|khet|hoa hoan|boc (?:khoi|chay|lua|KHOI|LUA)|chay nha|chay (?:den thui|rui|lan)",
+    r"(?:boc|bung|tia|toe|xet|net|nhay|phut|PHUT|co|ra|lan|thay) (?:lua|LUA)(?! (?:yeu|nho yeu|vang|xanh))|(?:lua|LUA) (?:lan|boc|bung|chay|CHAY|lon|ra|ngun)",
+    r"(?:co|nhieu|day|thay|toan|mu|xi) khoi(?! dong)|khoi (?:boc|den|day|nghi|bay|mu|trang)",
+    # "nha toi dang chay" is a house on fire, "nuoc nha toi chay yeu" and "may lanh dang chay" are not.
+    r"(?:nha|bep|phong|can ho|kho|rem|o cam|o dien|day dien|cau dao|tu dien)"
+    r"(?: (?:toi|minh|em|anh|chi|ban|bep|tro|ngu|khach|tam|hang xom|thi|dang|bi|bat dau|sap|la|cung|lai|no)){0,4} chay"
+    r"(?! (?:nuoc|may|quat|dien|duoc|on|yeu|cham|khong|ko|lai|bang|thu|tot|em|ngon|deu|manh|binh))",
+    r"bi chay(?! (?:nuoc|mau|cham|yeu|khong|ko))|(?<=\. )(?:dang )?chay (?:roi|o|lon)|(?<=^ )(?:dang )?chay (?:roi|o|lon)",
+    r"fires?|flames|smoke|smoking|ablaze|explo\w+|bl(?:ew|own) up|(?:is|are|was|something|smells?|smelled) (?:\w+ )?burning|burning",
+    _near(r"burnt|burned|scorch\w*|charred|melt\w*|singed", rf"\w*smell\w*|plastic|rubber|{_WIRING}", 4),
+    r"phat no|(?:NO)|(?:dien|gas|ga|cam) no(?= (?:lach|cai|tung|bum|roi|to|lam|dung))|den no(?= (?:lach|tung|bum))|no (?:binh|lach tach|cai dung|tung|bum)",
+    # Electricity
+    _near(_ELECTRIC, r"chap|giat|GIAT|xet|toe|ho|HO|dut|NO", 3),
+    rf"(?:{_ELECTRIC})(?: bi)? (?:ro|RO)|(?:ro|RO)(?: ri)? dien|cham (?:dien|mach|chap)|doan mach|te_? (?:tay|nguoi)",
+    r"(?:bi )?chap (?:mach|chay)|giat (?:te|nga|ban|minh)|bi GIAT",
+    r"(?:nuoc|dot|ngam|chay)(?: \w+){0,4} (?:vao|vo|qua|trong|xuong|toi|den|len)(?: \w+)? (?:o dien|o cam|tu dien|cau dao|den tran_?|bang dien)",
+    r"(?:o dien|o cam|tu dien)(?: \w+){0,2} (?:ngam|uot|ngap)",
+    r"sparks?|sparking|sparked|short circuit\w*|electrocut\w*|(?:electric\w*|static) shocks?|shocked by|jolts?|zapp?\w*",
+    _near(r"shocks?", r"got|get|gets|getting|gave|gives|touch\w*|taps?|shower|fridge|washer|switch|socket|outlet", 4),
+    _near(_WIRING, r"bare|exposed|burning|crackl\w*|buzz\w*|arcing", 4),
+    _near(r"wires?|cables?|sockets?|outlets?|plugs?|switch|panel|breakers?|fuse ?box", r"(?<!not )(?<!as )hot(?! (?:water|taps?|plate|tub))", 4),
+    _near(r"lights?", r"buzz\w*|crackl\w*|popping", 3), r"(?:is|are|still) live(?! (?:in|at|on|near))|thrown back",
+    r"live (?:wires?|wiring|cables?)|(?:wires?|wiring|cables?|theyre)(?: \w+){0,2} live|arcing|tingl\w*",
+    r"(?:water|leak\w*|drip\w*)(?: \w+){0,4} (?:on|onto|into|over|through|in|inside|from|near)(?: \w+){0,2} "
+    r"(?:sockets?|outlets?|fuse ?box|breakers?|electrics|lights?|power strip|extension lead)|(?:socket|outlet|fuse ?box) (?:is|got) wet",
+    # Water
+    r"ngap(?! ngung)|NGAP|flood\w*|carbon monoxide|(?:lenh|linh|lai) lang|sewage|lut (?:nha|het)",
+    _near(r"nuoc", r"TRAN|tran (?:vo|vao|ra|khap|len|het)|phun|PHUN|xoi|ao ao|AM AM|tum lum|trao|khap nha|khong khoa duoc|khoa khong duoc|dang (?:len|cao)|tuon|phot|xit|"
+          r"rao rao|nhu (?:suoi|thac)", 4),
+    _near(r"ong", r"VO|bi vo|BE|bi be|NO", 4), r"(?:vo|be) (?:duong )?ong|ong(?: nuoc)? (?:vo|be) (?:roi|tung)",
+    _near(r"water|pipes?|mains?|hose|tank|boiler", r"pour\w*|gush\w*|burst\w*|spray\w*|shoot\w*|everywhere|ankle|knee|rising|"
+          r"rushing|overflow\w*|all over|com(?:e|es|ing) (?:up|through|in|down)|running (?:into|down|through)|snapped|"
+          r"(?:came|blew) off|cant (?:turn|shut|stop)(?: \w+)? off|wont stop(?! dripping)", 5),
+    # The building
+    _near(_HOUSE, r"SAP|sap (?:do|den noi|roi|xuong)|roi (?:xuong|trung|tung)|rot|sut|lun|nghieng|sup|phong_? len|bay mat|"
+                  r"GAY|gay(?! (?:tieng|on|ra|mui|kho|mat))", 6),
+    rf"(?:{_HOUSE})(?: \w+){{0,4}} (?:DO|ROI)|sup (?:xuong|do)|(?:do|DO) sup|sat lo",
+    r"SAP|(?:bi|dang|muon|gan) sap|sap tung|sap (?:do|sap)|do sap|sap (?:tran|nha|mai|tuong|xuong)|collaps\w*|cav(?:ed|ing|es) in",
+    rf"(?:{_BUILDING})(?: (?!tiles?|shelf|shelves|paint|paper|lights?|lamp|clock|units?|cabinet|mirror|picture)\w+){{0,5}} "
+    r"(?:falling|fell|fall|com(?:ing|es) down|came down|sagging|bulging|bowing|breaking away|giving way|gave way|crumbling)",
+    r"fall(?:ing|en)?(?: down)? (?:from|off|through) (?:the |my |our )?(?:ceiling|roof)",
+    # People
+    r"trapped|injur\w*|bleed\w*|unconscious|passed out|faint(?:ed|ing)|dizzy|(?:cant|cannot|hard to|trouble) breath\w*",
+    rf"(?:{_PERSON}|hes|shes|theyre|were|im) (?:(?:is|are|am|got|gets|been) )?stuck(?! (?:a|the|it|this|on|with|between choices)\b)|"
+    r"emergency|khan cap|nguy hiem|unresponsive|not breathing|(?:call|called) (?:911|999|112|113|114|115)|"
+    r"(?:cut|burnt|burned|broke|hurt) (?:my|his|her) (?!pan|pot|toast|phone|lamp|chair)\w+|locked (?:himself|herself|themselves)|"
+    r"stuck(?: \w+){{0,3}} (?:lift|elevator)|(?:lift|elevator)(?: \w+){{0,8}} stuck",
+    r"(?<!nghien )(?:cuu|CUU)|bi thuong|MAU|(?:chay|chay_|nhieu) mau(?! (?:trang|xanh|vang|do_?|den|xam|son))|mau (?:chay|ra)|NGAT|ngat xiu|"
+    r"bat tinh|kho tho|chong mat|ngo doc|khong cu dong|bat dong|khong tho duoc|ngop|dut tay|(?:nga|te) (?:tu|xuong|trong|cau thang|gay)|(?:bi|te) nga|NGA(?! (?:tu|ba|nam|sau|bay)_?(?= ))|(?:bi )?BONG|bong (?:tay|chan|nang)|(?:goi|keu)(?: \w+){0,3} (?:khong|ko) (?:day|phan ung)",
+    r"(?:DE|de) (?:len (?:\w+ )?(?:nguoi|chan|tay|dau|con|be_?)|ngang|trung|chan)|trung (?:dau|mat|nguoi|chan)|thang may(?: \w+){0,5} ket|ket(?: \w+){0,3} thang may",
+    rf"(?:{_NGUOI})(?: \w+){{0,3}} (?:lo mo|TE(?! ra))",
+    rf"(?:{_PERSON}|\w*dad|\w*ma|\w*pa)(?: (?!in love)\w+){{0,2}} (?:fell|fallen)|(?:is|isnt|not|wont)(?: not)? (?:replying|responding|answering|moving|waking|wake)(?: (?:us|me|up))?|"
+    r"(?:is|got|are|been|hes|shes) locked in(?:side)?|(?:leg|arm|hand|foot|fingers?|head)s? (?:\w+ )?(?:is |are |got )?(?:crushed|pinned|caught|stuck|under)|"
+    r"(?:fell|came down|dropped|landed) on (?:\w+ ){0,2}(?:leg|arm|hand|foot|fingers?|head|back|him|her|me)",
+    rf"(?:{_NGUOI})(?: \w+){{0,2}} ket (?:cung |lai )?(?:o )?(?:trong|duoi)",
+    r"bao khi co|KHI co|khi doc|dot than(?: \w+){0,3} (?:phong|nha)",
 )
 
 
 def is_emergency(text: str) -> bool:
-    return bool(_ACCENTED.search(unicodedata.normalize("NFC", text.lower())) or _PLAIN.search(plain(text)))
+    words = _words(text)
+    return bool(_ALARM.search(words) or _EMERGENCY.search(_HARMLESS.sub("-", _RUNS.sub(r"\1_", words))))
 
 
-_VI_WORDS = {"toi", "nha", "nuoc", "khong", "duoc", "dien", "anh", "chi", "hong", "sua", "giup", "duong", "quan"}
+# --- Language --------------------------------------------------------------------------------
+# Common words that exist in only one of the two languages, for Vietnamese typed without accents.
+_VI_WORDS = set("""khong ko nha nuoc duoc dien anh chi hong sua giup duong quan toi mui bi bep phong tho ngap chay khoi
+binh giat lanh nong cua cho minh ben voi bon cau trong nghe thay ra vao roi nhe oi cam mai chieu gio ngay thu tuan dia
+gap qua lam cai con chau gi sao va la muon can them hoi sang chu nhat""".split())
+_EN_WORDS = set("""the my is are i im it its at of and with you your we our need please not was were has have what when where
+how this that there here from for am pm hi hello thanks thank street road near a in on to be will would could wont dont
+cant smell leaks leaking broken kitchen house home water door""".split())
 
 
 def language(text: str) -> str:
-    accented = re.search(r"[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]",
-                         unicodedata.normalize("NFC", text.lower()))
-    return "vi" if accented or len(_VI_WORDS & set(plain(text).split())) >= 2 else "en"
+    words = re.findall(r"[^\W\d_]+", unicodedata.normalize("NFC", text.lower()).replace("’", "").replace("'", ""))
+    accented = sum(plain(w) != w for w in words)
+    vi, en = accented + sum(w in _VI_WORDS for w in words), sum(w in _EN_WORDS for w in words)
+    return "vi" if vi > en or (accented and vi == en) else "en"
 
 
 NOTICES = {

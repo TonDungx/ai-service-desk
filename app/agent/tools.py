@@ -24,8 +24,9 @@ TOOLS = [
         "address": {"type": "string", "description": "Exactly as the customer wrote it. Leave out if not given."},
         "details": {"type": "string", "description": "The problem or the work wanted, in the customer's words."},
         "preferred_time": {"type": "string", "description": "Day and time that suit the customer, in their words."},
-        "is_emergency": {"type": "boolean", "description": "True only if somebody could get hurt right now, such as "
-                         "water near electricity or something about to fall. False for ordinary leaks and faults."},
+        "is_emergency": {"type": "boolean", "description": "True only if somebody could get hurt right now: gas, fire, "
+                         "smoke, an electric shock, water near electricity, flooding, something about to fall, a person "
+                         "hurt or trapped. False for ordinary leaks and faults."},
     }, []),
     _tool("ask_customer", "Send the customer one short message or question.", {
         "question": {"type": "string"},
