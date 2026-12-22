@@ -29,7 +29,7 @@ def clean(monkeypatch):
     with tx() as conn:
         conn.execute("truncate requests, messages, outbox, audit_log, attachments restart identity cascade")
 
-    def no_llm(*a):
+    def no_llm(*a, **k):
         raise llm.LLMError("tests must not call a real model")
     monkeypatch.setattr(llm, "chat", no_llm)
 
@@ -55,12 +55,14 @@ def say():
 
 @pytest.fixture
 def ai(monkeypatch):
-    """Script the model: each item is a list of (tool, args), a plain string, or an exception."""
-    def _ai(*script):
+    """Script the model. `facts` answers the save_details round; each other item is a list of
+    (tool, args), a plain string, or an exception."""
+    def _ai(*script, facts=None):
         steps = iter(script)
 
-        def chat(messages, tools, timeout):
-            step = next(steps)
+        def chat(messages, tools, timeout, force=False):
+            assert [t["function"]["name"] for t in tools] == (["save_details"] if force else ["ask_customer", "escalate"])
+            step = [("save_details", facts or {})] if force else next(steps)
             if isinstance(step, Exception):
                 raise step
             message = ({"role": "assistant", "content": step} if isinstance(step, str) else

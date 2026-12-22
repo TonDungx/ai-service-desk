@@ -8,7 +8,6 @@ CATEGORIES = ["plumbing", "electrical", "heating_cooling", "appliance", "carpent
 
 
 FIELDS = ("category", "address", "details", "preferred_time")
-NEEDED = {"details": "the problem", "address": "the address", "preferred_time": "a preferred day and time"}
 
 
 def _tool(name: str, description: str, properties: dict, required: list[str]) -> dict:
@@ -18,10 +17,10 @@ def _tool(name: str, description: str, properties: dict, required: list[str]) ->
 
 
 TOOLS = [
-    _tool("save_details", "Save what the customer has told you so far. Call it whenever they give new information.", {
+    _tool("save_details", "Save what the customer has told us.", {
         "category": {"type": "string", "enum": CATEGORIES},
         "address": {"type": "string", "description": "Exactly as the customer wrote it. Leave out if not given."},
-        "details": {"type": "string", "description": "What is wrong or needs doing, in the customer's language."},
+        "details": {"type": "string", "description": "The problem or the work wanted, in the customer's words."},
         "preferred_time": {"type": "string", "description": "Day and time that suit the customer, in their words."},
     }, []),
     _tool("ask_customer", "Send the customer one short message or question.", {
@@ -34,47 +33,32 @@ TOOLS = [
 ]
 
 
-def _words(text: str) -> list[str]:
-    return re.findall(r"\w+", plain(text))
+SAVE, TALK = TOOLS[:1], TOOLS[1:]
 
 
-def came_from_customer(address: str, customer_text: str) -> bool:
-    """Small models invent addresses. Every number and most words must be in what the customer wrote."""
-    said, words = set(_words(customer_text)), _words(address)
-    return (bool(words) and all(w in said for w in words if any(c.isdigit() for c in w))
-            and sum(w in said for w in words) >= len(words) * 0.6)
+def came_from_customer(value: str, customer_text: str, share: float) -> bool:
+    """Small models fill gaps with inventions. Every number, and this share of the words, must be the customer's."""
+    value, customer_text = plain(value), plain(customer_text)
+    words, theirs = re.findall(r"\w+", value), set(re.findall(r"\w+", customer_text))
+    numbers_ok = set(re.findall(r"\d+", value)) <= set(re.findall(r"\d+", customer_text))
+    return bool(words) and numbers_ok and sum(w in theirs for w in words) >= len(words) * share
 
 
-def save_details(request_id: int, args: dict, customer_text: str) -> str:
+def save_details(request_id: int, args: dict, customer_text: str) -> None:
     values = {k: str(args[k]).strip()[:1000] for k in FIELDS if args.get(k)}
-    notes = []
     if values.get("category") not in CATEGORIES:
         values.pop("category", None)
-    if "address" in values and not came_from_customer(values["address"], customer_text):
-        del values["address"]
-        notes.append("Address not saved: the customer has not given it. Ask for it.")
-    if values:
-        with ai_tx(request_id) as conn:
-            old = conn.execute("select details from requests where id = %s", (request_id,)).fetchone()["details"]
-            if old and "details" in values:
-                # "It is under the window" must add to "The sink leaks", not replace it.
-                new, before = set(_words(values["details"])), _words(old)
-                if sum(w in new for w in before) < len(before) * 0.5:
-                    values["details"] = f"{old.rstrip('. ')}. {values['details']}"[:1000]
-            row = conn.execute(
-                """update requests set category = coalesce(%(category)s, category),
-                          address = coalesce(%(address)s, address), details = coalesce(%(details)s, details),
-                          preferred_time = coalesce(%(preferred_time)s, preferred_time)
-                   where id = %(id)s and status = 'requested' returning *""",
-                {**dict.fromkeys(FIELDS), **values, "id": request_id}).fetchone()
-        if row:
-            missing = [label for field, label in NEEDED.items() if not row[field]]
-            notes.insert(0, f"Saved: {', '.join(values)}.")
-            notes.append(f"Now use ask_customer to ask for {missing[0]}." if missing else
-                         "Everything needed is known. Use ask_customer to thank them and say staff will reply with a quote.")
-        else:
-            notes.insert(0, "Not saved: staff are already working on this request. Use escalate for changes.")
-    return " ".join(notes) or "Nothing to save."
+    for field, share in (("address", 0.6), ("preferred_time", 0.5), ("details", 0.4)):
+        if field in values and not came_from_customer(values[field], customer_text, share):
+            del values[field]
+    with ai_tx(request_id) as conn:
+        # Once staff have quoted, the job they priced must not change under them.
+        conn.execute(
+            """update requests set category = coalesce(%(category)s, category),
+                      address = coalesce(%(address)s, address), details = coalesce(%(details)s, details),
+                      preferred_time = coalesce(%(preferred_time)s, preferred_time)
+               where id = %(id)s and status = 'requested'""",
+            {**dict.fromkeys(FIELDS), **values, "id": request_id})
 
 
 def escalate(request_id: int, args: dict) -> None:

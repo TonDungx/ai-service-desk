@@ -11,7 +11,7 @@ def plain(text: str) -> str:
 
 # Matched with accents, because without them they mean something harmless too
 # ("máy lạnh không chạy" = the AC does not run; "cháy" = on fire).
-_ACCENTED = re.compile(r"\b(cháy|khói|ngập|nổ)\b")
+_ACCENTED = re.compile(r"\b(cháy|khói|ngập|nổ|sập)\b")
 _PLAIN = re.compile(
     r"\b("
     r"(mui|ro|ro ri|xi|hoi) (khi )?(gas|ga)|"
@@ -20,6 +20,7 @@ _PLAIN = re.compile(
     r"smell(s|ing|ed)? (\w+ ){0,3}gas|gas (leak\w*|smell\w*|odou?r)|leak\w* gas|"
     r"smell\w* (\w+ ){0,3}(burning|smoke)|burning smell|"
     r"fire|flames?|smoke|smoking|spark(s|ing|ed)?|short circuit\w*|electrocut\w*|"
+    r"collaps\w*|trapped|injured|bleeding|cuu (voi|toi)|bi thuong|"
     r"electric(al)? shock\w*|flood(s|ed|ing)?|carbon monoxide"
     r")\b"
 )

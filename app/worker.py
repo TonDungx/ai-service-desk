@@ -13,59 +13,54 @@ from .settings import channel_mode, env
 log = logging.getLogger("desk")
 MAX_ROUNDS = 5
 MAX_ATTEMPTS = 3
-SAVE_ONLY = tools.TOOLS[:1]
-NUDGE = ("Before the customer gets an answer: call save_details with every fact in the customer's messages (problem, "
-         "address, preferred time) that is not saved yet. If there is none, write: none")
 CHANNELS = {"web": web, "whatsapp": whatsapp, "sms": sms}
 
 
 def ask_ai(request: dict, history: list[dict], usage: dict | None = None) -> tuple[str, str]:
-    """Run the tool loop. Returns ('reply', text) or ('escalated', ''). Raises LLMError."""
-    messages = prompt.build(request, history)
-    said = " ".join(m["body"] for m in history if m["sender"] == "customer")
+    """One AI turn. Returns ('reply', text) or ('escalated', ''). Raises LLMError.
+
+    First round: record the facts, with save_details as the only choice, because a small model that may
+    choose often forgets. Later rounds: ask_customer or escalate, knowing what is saved and what is missing.
+    """
     deadline = time.monotonic() + float(env("LLM_TIMEOUT", "90"))
-    # Small models often answer without saving what they were told, or write the tool call as text.
-    # So the first answer that comes without a save waits as a draft for one round that offers only save_details.
-    # If that round saves something, the model answers again knowing it; otherwise the draft goes out.
-    offered, draft, save_asked = tools.TOOLS, "", False
-    for _ in range(MAX_ROUNDS):
+
+    def chat(messages: list[dict], offered: list[dict], force: bool = False) -> dict:
         left = deadline - time.monotonic()
         if left <= 0:
-            break
-        result = llm.chat(messages, offered, left)
+            raise llm.LLMError("out of time")
+        result = llm.chat(messages, offered, left, force)
         if usage is not None:
+            usage["calls"] = usage.get("calls", 0) + 1
             for k in ("tokens_in", "tokens_out"):
                 usage[k] = usage.get(k, 0) + result[k]
-            usage["calls"] = usage.get("calls", 0) + 1
-        reply = result["message"]
+        return result["message"]
+
+    for call in chat(prompt.extract(history), tools.SAVE, force=True).get("tool_calls") or []:
+        if call["function"]["name"] == "save_details":
+            tools.save_details(request["id"], call["function"].get("arguments") or {}, prompt.said(history))
+    with tx() as conn:
+        request = conn.execute("select * from requests where id = %s", (request["id"],)).fetchone()
+
+    messages = prompt.talk(request, history)
+    for _ in range(MAX_ROUNDS - 1):
+        reply = chat(messages, tools.TALK)
         messages.append(reply)
-        calls, question, saved = reply.get("tool_calls") or [], "", False
-        if not calls and offered is tools.TOOLS:
-            question = (reply.get("content") or "").strip()
+        calls = reply.get("tool_calls") or []
+        said = [] if calls else [(reply.get("content") or "").strip()]
         for call in calls:
             name, args = call["function"]["name"], call["function"].get("arguments") or {}
-            if name == "save_details":
-                output, saved, save_asked = tools.save_details(request["id"], args, said), True, True
-            elif name == "escalate":
+            if name == "escalate":
                 tools.escalate(request["id"], args)
                 return "escalated", ""
-            elif name == "ask_customer" and str(args.get("question") or "").strip():
-                question, output = str(args["question"]).strip(), "Waiting."
-            else:
-                output = f"There is no tool {name} with these arguments."
-            messages.append({"role": "tool", "tool_name": name, "tool_call_id": call.get("id"), "content": output})
-        if output_guard.check(question) != "internal text":
-            draft = question or draft
-        if save_asked and draft and (question or not saved):
-            return "reply", draft
-        if save_asked:
-            offered = tools.TOOLS
-        else:
-            offered, save_asked = SAVE_ONLY, True
-            messages.append({"role": "system", "content": NUDGE})
-    if draft:
-        return "reply", draft
-    raise llm.LLMError("no answer within the round or time limit")
+            if name == "ask_customer":
+                said.append(str(args.get("question") or "").strip())
+            messages.append({"role": "tool", "tool_name": name, "tool_call_id": call.get("id"), "content": "Not sent."})
+        # Tool syntax written as text is not an answer. Any other plain text is.
+        said = [t for t in said if t and output_guard.check(t) != "internal text"]
+        if said:
+            return "reply", said[-1]
+        messages.append({"role": "system", "content": "Nothing was sent. Use ask_customer or escalate."})
+    raise llm.LLMError("no usable answer within the round limit")
 
 
 def answer(request_id: int, usage: dict | None = None) -> None:
