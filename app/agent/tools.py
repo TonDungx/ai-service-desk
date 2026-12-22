@@ -18,10 +18,13 @@ def _tool(name: str, description: str, properties: dict, required: list[str]) ->
 
 TOOLS = [
     _tool("save_details", "Save what the customer has told us.", {
+        # Order matters: the model fills these top to bottom, and names the trade better after the problem.
+        "details": {"type": "string", "description": "The problem or the work wanted, in the customer's words."},
         "category": {"type": "string", "enum": CATEGORIES},
         "address": {"type": "string", "description": "Exactly as the customer wrote it. Leave out if not given."},
-        "details": {"type": "string", "description": "The problem or the work wanted, in the customer's words."},
         "preferred_time": {"type": "string", "description": "Day and time that suit the customer, in their words."},
+        "is_emergency": {"type": "boolean", "description": "True only if somebody could get hurt right now, such as "
+                         "water near electricity or something about to fall. False for ordinary leaks and faults."},
     }, []),
     _tool("ask_customer", "Send the customer one short message or question.", {
         "question": {"type": "string"},

@@ -37,7 +37,11 @@ def ask_ai(request: dict, history: list[dict], usage: dict | None = None) -> tup
 
     for call in chat(prompt.extract(history), tools.SAVE, force=True).get("tool_calls") or []:
         if call["function"]["name"] == "save_details":
-            tools.save_details(request["id"], call["function"].get("arguments") or {}, prompt.said(history))
+            facts = call["function"].get("arguments") or {}
+            tools.save_details(request["id"], facts, prompt.said(history))
+            if facts.get("is_emergency") is True:
+                tools.escalate(request["id"], {"reason": facts.get("details") or "Danger", "is_emergency": True})
+                return "escalated", ""
     with tx() as conn:
         request = conn.execute("select * from requests where id = %s", (request["id"],)).fetchone()
 

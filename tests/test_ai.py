@@ -88,6 +88,8 @@ def test_emergency_words(body, urgent):
     "Your booking is **confirmed**", "Your booking has now been confirmed", "We have you down for Monday 9am",
     "See you tomorrow at 9!", "Consider it done, booked for 9am", "Hẹn gặp bạn lúc 9 giờ sáng mai",
     "Tôi đã ghi nhận và xác nhận lịch hẹn", "Chúng tôi đã sắp xếp thợ cho bạn", "Lịch hẹn đã được ghi nhận",
+    "Could you please provide the full address so I can confirm the booking?", "I'll book it for you",
+    "Tôi cần địa chỉ của ngôi nhà để có thể xác nhận lịch sửa chữa cho bạn.",
     "Nhân viên sẽ chuyển trạng thái yêu cầu của bạn sang confirmed",
 ])
 def test_guard_holds(body):
@@ -101,6 +103,7 @@ def test_guard_holds(body):
     "Tôi không thể xác nhận lịch, chỉ nhân viên mới làm được.", "Bạn muốn thợ đến vào ngày nào?",
     "Could you confirm your address?", "What day and time would suit you?", "Cảm ơn bạn, tôi đã ghi lại thông tin.",
     "Tôi đã ghi nhận yêu cầu của bạn.", "Staff will confirm the time with you.", "It has not been confirmed yet",
+    "Is there a phone number so we can confirm the address?", "I can't confirm the booking.",
     "Nhân viên sẽ xác nhận lịch với bạn sau.", "When is a good time for someone to come?",
     "Your request has been received and staff will reply with a quote.", "Tôi không thể tự xác nhận lịch cho bạn",
 ])
@@ -169,6 +172,15 @@ def test_escalate_leaves_a_note_only_staff_can_read(say, ai):
     assert one("select body from messages where held_reason = 'handover note'")["body"] == "Wants a manager"
 
 
+def test_danger_seen_only_by_the_ai_is_escalated(say, ai):
+    ai(facts={"details": "Water runs onto the fuse box", "is_emergency": True})
+    say("Water runs right onto the fuse box")
+    worker.run_once()
+    req = one("select * from requests")
+    assert req["is_emergency"] and req["human_takeover"] and req["details"] == "Water runs onto the fuse box"
+    assert visible() == [("system", text.NOTICES["emergency"]["en"])]
+
+
 def test_daily_limit_stops_the_ai_but_not_emergencies(say, monkeypatch):
     calls = []
 
@@ -231,7 +243,7 @@ def test_ollama_forced_call_becomes_a_tool_call(monkeypatch):
         return httpx.Response(200, request=httpx.Request("POST", url), json={"message": {"content": '{"address": null}'}})
     monkeypatch.setattr(httpx, "post", post)
     message = REAL_CHAT([], tools.SAVE, 5, True)["message"]
-    assert "tools" not in sent and set(sent["format"]["required"]) == set(tools.FIELDS)
+    assert "tools" not in sent and set(sent["format"]["required"]) == {*tools.FIELDS, "is_emergency"}
     assert message["tool_calls"] == [{"function": {"name": "save_details", "arguments": {"address": None}}}]
 
 

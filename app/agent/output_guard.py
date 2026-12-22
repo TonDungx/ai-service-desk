@@ -28,6 +28,11 @@ _RULES = {
         r" (arrive|come|be there|visit|be at)\b|"
         r"\b(tho|ky thuat vien|nhan vien|chung toi)( cua chung toi)? se (den|toi|co mat|qua|ghe)\b"
     ),
+    "offer to confirm": re.compile(
+        r"\b(i|we)( can|'ll| will| could)( then| now)? (confirm|book|schedule|approve) "
+        r"(the|your|this|a|it)\b(?! (address|details|time|problem|information|issue))|"
+        r"\bde (toi |minh |chung toi )?(co the )?(xac nhan|dat|chot|len) (lich|don|yeu cau)\b"
+    ),
     "price": re.compile(
         r"[$€£]\s?\d|\b\d[\d.,]*\s?(usd|dollars?|vnd|dong|trieu|nghin|k)\b|"
         r"\b(the )?(price|cost|quote|total) (is|will be|would be)\b|\b(gia|chi phi|tong cong) (la|khoang)\b"
