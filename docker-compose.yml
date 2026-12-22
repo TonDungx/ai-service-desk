@@ -1,0 +1,57 @@
+# docker compose up --build   then open http://localhost:3103
+# Uses Ollama on your machine if it runs there. Without it, every chat goes to a person,
+# or set LLM_PROVIDER=gemini with no key for simulated replies.
+name: ai-service-desk
+x-api: &api
+  build: { context: ., dockerfile: infra/api.Dockerfile }
+  image: ai-service-desk-api
+  environment: &env
+    APP_ENV: development
+    DATABASE_URL: postgresql://postgres:demo@db:5432/desk
+    SECRET_KEY: ${SECRET_KEY:-compose-only-secret}
+    STAFF_PASSWORD: ${STAFF_PASSWORD:-demo}
+    DEMO_LOGIN: ${DEMO_LOGIN:-1}
+    LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+    OLLAMA_URL: ${OLLAMA_URL_DOCKER:-http://host.docker.internal:11434}
+    OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b}
+    GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+    DAILY_MESSAGE_LIMIT: ${DAILY_MESSAGE_LIMIT:-10}
+    PUBLIC_API_URL: ${PUBLIC_API_URL:-http://127.0.0.1:8103}
+    WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+    WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
+    WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+    WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+    TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+    TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+    TWILIO_FROM: ${TWILIO_FROM:-}
+  extra_hosts: ["host.docker.internal:host-gateway"]
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_PASSWORD: demo, POSTGRES_DB: desk }
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d desk"]
+      interval: 2s
+      retries: 30
+  migrate:
+    <<: *api
+    command: python -m db.migrate
+    depends_on: { db: { condition: service_healthy } }
+  api:
+    <<: *api
+    ports: ["127.0.0.1:8103:8103"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  worker:
+    <<: *api
+    command: python -m app.worker
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  web:
+    build: { context: dashboard, dockerfile: ../infra/web.Dockerfile }
+    image: ai-service-desk-web
+    ports: ["127.0.0.1:3103:3103"]
+    depends_on: [api]
+volumes:
+  db:
