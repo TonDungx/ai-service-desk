@@ -3,6 +3,8 @@
 python -m evals.wording          add -v to print every sentence they get wrong
 python -m evals.wording --model  the emergency words and then the AI, on blind-3 (about ten minutes, uses TEST_DATABASE_URL)
 
+denials.jsonl holds sentences that say what is not wrong and then what is. It came from a review.
+
 evals/wording/*.jsonl were written by separate AI agents that had not seen the rules, and have not been
 reviewed by a person. All of them have been used to improve the rules since, so good numbers here mean "has
 not got worse". The numbers for sentences the rules had never seen are in the README, each with its commit.

@@ -1,8 +1,11 @@
 """The public web chat, and the page a contractor opens from a link."""
 import base64
 import io
+import re
 import secrets
 import threading
+from collections import Counter
+from datetime import date
 from typing import Annotated
 from uuid import UUID
 
@@ -18,28 +21,58 @@ from ..settings import channel_mode, env, flag, is_production, llm_mode
 router = APIRouter(prefix="/api")
 MAX_PHOTO = 2_000_000
 MAX_PIXELS = 13_000_000  # a 12 megapixel phone photo fits. The web chat sends at most 1280 x 1280
+MAX_SCANS = 20  # cameras and the usual tools write 1 to 10; each one more costs as much time as the first
+PHOTO_WAIT = 2.0  # seconds
 _one_at_a_time = threading.Lock()
+_queue = threading.BoundedSemaphore(4)  # one being unpacked and three waiting, so photos never use up the server's threads
+_MARKER = re.compile(rb"\xff+([^\x00\x01\xff\xd0-\xd7])")  # the others stand alone or belong to the picture data
 Text = Annotated[str, BeforeValidator(text.clean)]
+
+
+class Busy(Exception):
+    pass
+
+
+def scans(jpeg: bytes) -> int:
+    """Count the passes over the picture that a decoder would make. Skips each header by its length, because a
+    phone's own data in there can hold any bytes."""
+    n, at = 0, 2
+    while (m := _MARKER.search(jpeg, at)) and m[1] != b"\xd9":
+        n += m[1] == b"\xda"
+        at = m.end() + int.from_bytes(jpeg[m.end():m.end() + 2], "big")
+    return n
 
 
 def check_photo(data: bytes) -> str:
     """Decode the whole picture, because the first bytes alone prove nothing. Returns its type.
 
-    A small file can unpack to hundreds of megabytes, so the size in the header is checked first, and
-    only one picture is unpacked at a time."""
+    A small file can unpack to hundreds of megabytes or keep the processor busy for minutes, so the header is
+    checked first and only one picture is unpacked at a time. Raises Busy when that takes too long."""
+    unreadable = HTTPException(400, "This photo could not be opened. Use a JPEG or PNG.")
     try:
-        with Image.open(io.BytesIO(data), formats=("JPEG", "PNG")) as picture:  # reads the header only
-            small = picture.width * picture.height <= MAX_PIXELS
-            # A normal progressive JPEG has about ten scans. Thousands would keep the processor busy for minutes.
-            if small and (picture.format == "PNG" or data.count(b"\xff\xda") <= 100):
-                picture.draft(None, (1, 1))  # JPEG: unpack at 1/8 of the size, still reading every byte
-                with _one_at_a_time:
-                    picture.load()
-                return "image/png" if picture.format == "PNG" else "image/jpeg"
+        picture = Image.open(io.BytesIO(data), formats=("JPEG", "PNG"))  # reads the header only
     except Exception:  # Pillow raises many kinds of error for broken files
-        small = True
-    raise HTTPException(400, "This photo could not be opened. Use a JPEG or PNG." if small else
-                        f"This photo has too many pixels. The limit is {MAX_PIXELS // 1_000_000} megapixels, so send a smaller copy.")
+        raise unreadable
+    if picture.width * picture.height > MAX_PIXELS:
+        raise HTTPException(400, f"This photo has too many pixels. The limit is {MAX_PIXELS // 1_000_000} megapixels, "
+                                 "so send a smaller copy.")
+    if picture.format != "PNG" and scans(data) > MAX_SCANS:
+        raise unreadable
+    if not _queue.acquire(blocking=False):
+        raise Busy
+    try:
+        if not _one_at_a_time.acquire(timeout=PHOTO_WAIT):
+            raise Busy
+        try:
+            picture.draft(None, (1, 1))  # JPEG: unpack at 1/8 of the size, still reading every byte
+            picture.load()
+        except Exception:
+            raise unreadable
+        finally:
+            _one_at_a_time.release()
+    finally:
+        _queue.release()
+    return "image/png" if picture.format == "PNG" else "image/jpeg"
 
 
 def photo_response(row: dict | None) -> Response:
@@ -94,6 +127,20 @@ def visitor(request: Request, cookie: str) -> str:
     return cookie  # on your own machine every visitor has the same address
 
 
+_tries: Counter = Counter()
+
+
+def tries(viewer: str) -> int:
+    """Everything this visitor sent today, also what was refused or sent twice, which the database does not show.
+    Kept in memory: each server process counts for itself, and a restart forgets."""
+    today = date.today()
+    if _tries["day"] != today.toordinal():
+        _tries.clear()
+        _tries["day"] = today.toordinal()
+    _tries[viewer] += 1
+    return _tries[viewer]
+
+
 class ChatMessage(BaseModel):
     id: UUID  # made by the browser, so a retry is not stored twice
     body: Text = Field("", max_length=2000)
@@ -108,24 +155,40 @@ def send_chat(msg: ChatMessage, request: Request, response: Response, desk_chat:
         desk_chat = security.first_chat(str(msg.id))
         set_cookie(response, "desk_chat", desk_chat, 30 * 86400)
     viewer = security.pseudonym(visitor(request, desk_chat))
+    emergency, limit = text.is_emergency(msg.body), 10 * int(env("DAILY_MESSAGE_LIMIT", "10"))
     with tx() as conn:
         # The daily limit only stops AI calls. This one stops filling the database. Never the words of an
         # emergency, and never what comes after one: "5 Pine Court, second floor" may be the message that matters.
-        full = inbox.messages_today(conn, viewer) >= 10 * int(env("DAILY_MESSAGE_LIMIT", "10"))
+        known = inbox.is_known(conn, "web", str(msg.id))
+        full = tries(viewer) > limit or inbox.messages_today(conn, viewer) >= limit
         open_now = inbox.current_request(conn, "web", desk_chat)
         urgent = open_now and open_now["is_emergency"] and open_now["status"] not in inbox.CLOSED
-    if full and not urgent and not text.is_emergency(msg.body):
+    if known:
+        return {"ok": True}  # a retry of something already stored
+    emergency = emergency or bool(urgent)
+    if full and not emergency:
         raise HTTPException(429, "Too many messages today. Please try again tomorrow. "
                                  "In an emergency, call your local emergency number.")
-    photo = None
-    if msg.photo and not full:
+
+    def store():
+        return inbox.receive("web", desk_chat, str(msg.id), "[photo]" if text.is_blank(msg.body) else msg.body, viewer)
+    new = store() if emergency else None  # the alarm first: opening the photo takes time and can fail
+    photo = lost = None
+    if msg.photo and full:
+        lost = "photo_dropped"
+    elif msg.photo:
         try:
             data = base64.b64decode(msg.photo, validate=True)
-        except ValueError:
-            raise HTTPException(400, "The photo could not be read.")
-        photo = (check_photo(data), data)
-    inbox.receive("web", desk_chat, str(msg.id), "[photo]" if text.is_blank(msg.body) else msg.body, viewer, photo,
-                  photo_dropped=bool(msg.photo and full))
+            photo = (check_photo(data), data)
+        except Busy:
+            lost = "photo_busy"
+        except (ValueError, HTTPException) as e:
+            if not emergency:
+                raise e if isinstance(e, HTTPException) else HTTPException(400, "The photo could not be read.")
+            lost = "photo_bad"
+    new = new or (None if emergency else store())
+    if new and (photo or lost):
+        inbox.add_photo("web", str(msg.id), photo, lost)
     if flag("INLINE_WORKER"):
         worker.run_once()
     return {"ok": True}

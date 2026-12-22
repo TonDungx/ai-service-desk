@@ -125,6 +125,21 @@ def _sentence_problem(s: str) -> str | None:
     return about
 
 
+_STAFF_WORD = (r"[^.!?]{0,60}\b(staff|team|persons?|people|humans?|colleagues?|managers?|agents?|someone|somebody|supervisor|"
+               r"nhan vien|bo phan|quan ly|dong nghiep|nguoi (?:that|phu trach)|ky thuat)\b")
+_HANDS_OVER = re.compile(
+    r"\b((i|we)('ll| will|'m| am|'re| are|'ve| have)|let me)( now| just| also| already| going to| gonna)* "
+    r"(pass|transfer|forward|hand|connect|escalat|refer|send|sent|get|got|put|bring|notif|alert|inform|let|tell|told|ask|flag)\w*\b" + _STAFF_WORD +
+    r"|\b(will be|is being|has been|have been|was) (passed|transferred|forwarded|handed|escalated|referred|sent)\b" + _STAFF_WORD +
+    r"|\b(se|dang|da|xin|xin phep|de (toi|minh|em|ben em|ben minh|chung toi)) (duoc )?"
+    r"(chuyen|gui|ket noi|noi may|nho|hoi|thong bao|bao (cho|lai|voi)|trao doi)\b" + _STAFF_WORD)
+
+
+def hands_over(text: str) -> bool:
+    """The reply tells the customer that a person will get this. Then a person must really get it."""
+    return bool(_HANDS_OVER.search(_flat(text)))
+
+
 def check(text: str, asked: str = "") -> str | None:
     """The reason to hold this text for a person, or None when it may be sent.
     `asked` is the customer message it answers."""

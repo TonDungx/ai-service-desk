@@ -21,11 +21,16 @@
   - Blank staff replies, outdated quotes, AI answers that arrive after staff acted, unusual characters, files that only
     pretend to be pictures, too large photos, Vietnamese without accents, secrets copied from this repository.
 - Second review, with tests in the same file and in `tests/test_emergency_rules.py`:
-  - The rule for a stuck elevator could never match. Shocks from any appliance count. A plain "no gas smell" does not.
+  - The rule for a stuck elevator could never match. Shocks from any appliance count.
   - Photos with a huge number of pixels, JPEGs that repeat their scans, and giant requests are refused before they
     cost memory or time. Over the daily limit an emergency keeps its words and loses its photo, and the customer is told.
   - The AI asking for a person after staff gave the chat back is no longer lost.
   - Very long thin photos can be attached. The walkthrough can run again without resetting the data.
+- Third review:
+  - Exceptions meant to reduce false alarms hid real emergencies and are gone. `tests/flagged_by_6869c05.jsonl` holds
+    550 sentences that raised the alarm before; all of them must keep doing so.
+  - Slow photos cannot delay an emergency. Repeated and refused photos count toward the daily limit.
+  - A reply that promises a person brings one.
 
 ## In progress
 - Nothing.

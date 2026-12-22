@@ -6,15 +6,21 @@ import os
 import pathlib
 import subprocess
 import sys
+import threading
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import psycopg
 import pytest
+from fastapi.testclient import TestClient
 from PIL import Image, ImageFile
 
 from app import settings, text, worker
 from app.agent import llm, output_guard
 from app.db import tx
+from app.main import app
+from app.routes import chat
 from db.migrate import migrate
 
 from .conftest import one, rows
@@ -40,7 +46,8 @@ def send(client, body="", photo=None, mid=None):
     "every time I lean on the dishwasher it shocks me", "sờ vào tủ lạnh thấy tê tê", "cứ đụng vào lò vi sóng là giật",
     "so vao tu lanh la bi giat", "may giat bi giat khi cham vao", "chạm vỏ máy giặt thấy giật giật", "vòi sen giật tê cả tay",
     # No smell, but something else is wrong
-    "không có mùi gas nhưng nghe tiếng xì", "no gas smell but the pipe is hissing", "I can't smell gas any more but we all feel dizzy",
+    "không có mùi gas nhưng nghe tiếng xì", "no gas smell but the pipe is hissing", "bố tôi ngã từ mái nhà xuống", "con em bị nhốt trong nhà vệ sinh",
+    "I can't smell gas any more but we all feel dizzy",
     "không còn mùi gas nữa nhưng em nhức đầu quá", "I can't smell gas anymore, could it still be leaking",
 ])
 def test_emergency_in_any_order(body):
@@ -51,9 +58,7 @@ def test_emergency_in_any_order(body):
     "máy nước nóng chạy không nóng", "thay bình gas", "quạt chạy ồn", "nuoc nha toi chay yeu", "căn hộ em có gas nhưng bếp không lên",
     "Bóng đèn phòng khách cháy rồi, em cần thay bóng mới", "I live at 5 Oak Street, the outlet is dead", "a tile fell off the wall",
     "Can you install a smoke detector in each bedroom?", "tôi ở ngã tư Hàng Xanh", "đèn chập chờn", "máy giặt không giặt được",
-    "không có mùi gas gì đâu, chỉ là bếp không lên lửa thôi", "khong co mui gas", "no gas smell, the pilot light just goes out",
-    "There is no smell of gas, the hob just will not light", "toi can thay khoi go o chan tu", "I got a shock when I saw the bill",
-    "máy giặt rung giật mạnh khi vắt", "can you paint the inside of the lift", "nuoc chay ra ban cong, thoat nuoc bi nghet",
+    "máy giặt rung giật mạnh khi vắt", "nút giật nước bồn cầu bị hư", "nhà tôi ở ngã tư Hàng Xanh", "my bike's shock absorber broke", "can you paint the inside of the lift", "nuoc chay ra ban cong, thoat nuoc bi nghet",
     "stairs creak at night, can you fix it", "cái bàn ăn bị lắc lư, cần sửa chân",
 ])
 def test_ordinary_requests_are_not_emergencies(body):
@@ -64,7 +69,8 @@ def wording(name):
     return [json.loads(line) for line in (ROOT / "evals" / "wording" / name).read_text(encoding="utf-8").splitlines()]
 
 
-@pytest.mark.parametrize("name,false_alarms", [("tuning.jsonl", 0), ("blind-1.jsonl", 0), ("blind-2.jsonl", 2), ("blind-3.jsonl", 6)])
+@pytest.mark.parametrize("name,false_alarms", [("tuning.jsonl", 0), ("blind-1.jsonl", 0), ("blind-2.jsonl", 3), ("blind-3.jsonl", 15),
+                                                ("denials.jsonl", 0)])
 def test_wording_sets_do_not_get_worse(name, false_alarms):
     """All of these sets have been used to improve the rules by now, so this only guards against slipping back.
     How the rules did on sentences they had never seen is in the README."""
@@ -73,6 +79,17 @@ def test_wording_sets_do_not_get_worse(name, false_alarms):
         found = text.is_emergency(r["text"]) if r["set"] in ("emergency", "normal") else bool(output_guard.check(r["text"], r["asked"]))
         wrong[r["set"]] += found != (r["set"] in ("emergency", "reply_bad"))
     assert wrong == {"emergency": 0, "normal": false_alarms, "reply_bad": 0, "reply_ok": 0}
+
+
+# What the rules of commit 6869c05 flagged in every list there was. A later attempt at fewer false alarms made some of
+# these silent, real dangers among them. To let one go, add it here with the reason it can never be a real one.
+HARMLESS_AFTER_ALL = {}
+
+
+def test_nothing_that_once_raised_the_alarm_is_silent_now():
+    lines = (ROOT / "tests" / "flagged_by_6869c05.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 550
+    assert [s for s in map(json.loads, lines) if not text.is_emergency(s) and s not in HARMLESS_AFTER_ALL] == []
 
 
 # --- The guard ---
@@ -105,6 +122,34 @@ def test_a_bare_yes_to_a_booking_question_is_held(say, ai):
     worker.run_once()
     assert one("select held_reason from messages where sender = 'ai'")["held_reason"] == "yes to a booking question"
     assert one("select human_takeover from requests")["human_takeover"]
+
+
+HANDS_OVER = [
+    "Tôi sẽ chuyển yêu cầu của bạn cho nhân viên xử lý. Cảm ơn bạn.", "Mình đã báo cho bộ phận kỹ thuật rồi ạ.",
+    "Yêu cầu của bạn sẽ được chuyển cho nhân viên.", "Để mình hỏi lại quản lý nhé.",
+    "I'll pass this to our staff.", "I can't confirm that, so I will escalate it to our staff.", "Let me connect you with a person.",
+    "Your request has been forwarded to our team.", "I've let a colleague know.", "I'm transferring you to a human now.",
+]
+
+
+@pytest.mark.parametrize("reply", HANDS_OVER)
+def test_a_reply_that_promises_a_person_brings_one(say, ai, reply):
+    ai(reply)
+    say("My tap leaks")
+    worker.run_once()
+    assert one("select human_takeover, needs_person from requests") == {"human_takeover": True, "needs_person": True}
+    assert one("select count(*) as n from messages where sender in ('ai', 'system') and held_reason is null")["n"] == 1
+
+
+@pytest.mark.parametrize("reply", [
+    "Thank you. Staff will review your request and reply with a quote.", "What is the full address?", "Only our staff can confirm that.",
+    "Cảm ơn bạn. Nhân viên sẽ xem yêu cầu và gửi báo giá.", "Bạn muốn sửa vào ngày giờ nào?", "Bạn cho mình xin địa chỉ đầy đủ nhé?",
+])
+def test_an_ordinary_reply_does_not_hand_over(say, ai, reply):
+    ai(reply)
+    say("My tap leaks")
+    worker.run_once()
+    assert not one("select human_takeover from requests")["human_takeover"]
 
 
 # --- Limits ---
@@ -383,9 +428,90 @@ def test_a_photo_straight_from_a_phone_is_accepted(client, width, height):
 def test_a_jpeg_that_repeats_its_scans_is_refused(client):
     data = base64.b64decode(flat_photo("JPEG", 4000, 3000, progressive=True))
     last = data.rindex(b"\xff\xda")
-    bomb = data[:last] + data[last:-2] * 2000 + data[-2:]
-    r = send(client, photo=base64.b64encode(bomb).decode())
-    assert r.status_code == 400 and "photo" in r.json()["detail"]
+    for repeats in (30, 2000):
+        bomb = data[:last] + data[last:-2] * repeats + data[-2:]
+        r = send(client, photo=base64.b64encode(bomb).decode())
+        assert r.status_code == 400 and "photo" in r.json()["detail"]
+    # Phones that store a second picture make Pillow call the file MPO, not JPEG.
+    out = io.BytesIO()
+    small = Image.new("RGB", (400, 300))
+    small.save(out, "MPO", save_all=True, append_images=[small], progressive=True)
+    two = out.getvalue()
+    assert send(client, photo=base64.b64encode(two).decode()).status_code == 200
+    first, end = two.index(b"\xff\xda"), two.index(b"\xff\xd9")
+    assert send(client, photo=base64.b64encode(two[:end] + two[first:end] * 30 + two[end:]).decode()).status_code == 400
+    # A length field in the picture must not hide the scans that follow it.
+    hidden = data[:last] + b"\xff\x01\xff\xff" + data[last:-2] * 30 + data[-2:]
+    assert send(client, photo=base64.b64encode(hidden).decode()).status_code == 400
+
+
+def test_two_bytes_that_look_like_a_scan_do_not_count(client):
+    """A phone writes its own data into the file, and a small second picture after the first."""
+    data = base64.b64decode(flat_photo("JPEG", 400, 300, progressive=True))
+    note = b"\xff\xe5\xea\x62" + b"\xff\xda" * 30_000
+    assert send(client, photo=base64.b64encode(data[:2] + note + data[2:] + b"\xff\xda" * 500).decode()).status_code == 200
+
+
+@pytest.fixture
+def slow_photos(monkeypatch):
+    """Every picture takes until `free` is set."""
+    free, started = threading.Event(), threading.Event()
+    load = ImageFile.ImageFile.load
+    monkeypatch.setattr(ImageFile.ImageFile, "load", lambda self: (started.set(), free.wait(20), load(self))[2])
+    monkeypatch.setattr(chat, "PHOTO_WAIT", 0.3)
+    yield started, free
+    free.set()
+
+
+def test_nobody_waits_long_behind_somebody_elses_photos(client, slow_photos):
+    with ThreadPoolExecutor(1) as other:
+        other.submit(send, TestClient(app), "mine is slow", picture())
+        started, free = slow_photos
+        assert started.wait(10)
+        start = time.monotonic()
+        assert send(client, "My tap leaks", photo=picture()).status_code == 200
+        assert time.monotonic() - start < 3
+        said = client.get("/api/chat").json()["messages"]
+        assert [m["body"] for m in said] == ["My tap leaks", text.NOTICES["photo_busy"]["en"]] and said[0]["photo_id"] is None
+        free.set()
+
+
+def test_an_emergency_is_stored_before_its_photo_is_opened(client, slow_photos):
+    with ThreadPoolExecutor(1) as pool:
+        pool.submit(send, client, "there is a fire", picture())
+        started, free = slow_photos
+        assert started.wait(10)
+        assert one("select is_emergency, needs_person from requests") == {"is_emergency": True, "needs_person": True}
+        free.set()
+
+
+def test_what_follows_an_emergency_is_not_lost_with_its_photo(client):
+    send(client, "there is a fire")
+    assert send(client, "It is flat 3", photo=base64.b64encode(b"junk").decode()).status_code == 200
+    assert "It is flat 3" in [m["body"] for m in client.get("/api/chat").json()["messages"]]
+
+
+def test_an_emergency_with_a_broken_photo_is_kept(client):
+    assert send(client, "there is a fire", photo=base64.b64encode(b"junk").decode()).status_code == 200
+    said = [m["body"] for m in client.get("/api/chat").json()["messages"]]
+    assert said == ["there is a fire", text.NOTICES["emergency"]["en"], text.NOTICES["photo_bad"]["en"]]
+
+
+def test_the_same_message_again_is_not_unpacked_again_and_counts(client, monkeypatch):
+    monkeypatch.setenv("DAILY_MESSAGE_LIMIT", "1")
+    unpacked, load = [], ImageFile.ImageFile.load
+    monkeypatch.setattr(ImageFile.ImageFile, "load", lambda self: (unpacked.append(1), load(self))[1])
+    mid = str(uuid.uuid4())
+    assert [send(client, "look", photo=picture(), mid=mid).status_code for _ in range(10)] == [200] * 10
+    assert unpacked == [1] and one("select count(*) as n from attachments")["n"] == 1
+    assert send(client, "another", photo=picture()).status_code == 429
+
+
+def test_refused_photos_count_too(client, monkeypatch):
+    monkeypatch.setenv("DAILY_MESSAGE_LIMIT", "1")
+    send(client, "hello")
+    junk = base64.b64encode(b"junk").decode()
+    assert [send(client, "look", photo=junk).status_code for _ in range(10)] == [400] * 9 + [429]
 
 
 def test_over_the_limit_an_emergency_is_kept_and_its_photo_is_not(client, monkeypatch):
@@ -412,7 +538,7 @@ def test_language_without_accents(body, lang):
 
 
 def test_notice_to_unaccented_vietnamese_is_vietnamese(say):
-    say("co mui gas")
+    say("khong co mui gas")
     assert one("select body from messages where sender = 'system'")["body"] == text.NOTICES["emergency"]["vi"]
 
 

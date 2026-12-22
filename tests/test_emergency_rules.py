@@ -75,7 +75,7 @@ def test_rule_fires_alone(number, sentence):
     assert text.is_emergency(sentence)
 
 
-@pytest.mark.parametrize("name", ["_ALARM", "_RUNS", "_HARMLESS", "_NO_SMELL", "_DOUBT", "_EMERGENCY"])
+@pytest.mark.parametrize("name", ["_ALARM", "_RUNS", "_HARMLESS", "_EMERGENCY"])
 def test_no_pattern_asks_for_what_the_words_can_never_contain(name):
     """_words() leaves letters without accents, digits, _ and ' . '. A brace that is not a repeat count is a typo."""
     pattern = getattr(text, name).pattern

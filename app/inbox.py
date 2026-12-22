@@ -46,7 +46,7 @@ def messages_today(conn, viewer_key: str) -> int:
 
 
 def receive(channel: str, customer_ref: str, provider_id: str, body: str,
-            viewer_key: str | None = None, photo: tuple[str, bytes] | None = None, photo_dropped: bool = False) -> int | None:
+            viewer_key: str | None = None) -> int | None:
     """Store one customer message exactly once. Returns the request id, or None for a duplicate."""
     provider_id, customer_ref = f"{channel}:{text.clean(provider_id)}", text.clean(customer_ref)
     body = text.clean(body).strip()
@@ -68,8 +68,6 @@ def receive(channel: str, customer_ref: str, provider_id: str, body: str,
         rid = req["id"]
         mid = conn.execute("insert into messages (request_id, provider_id, sender, body) "
                            "values (%s, %s, 'customer', %s) returning id", (rid, provider_id, body)).fetchone()["id"]
-        if photo:
-            conn.execute("insert into attachments (message_id, mime, data) values (%s, %s, %s)", (mid, *photo))
 
         # Keywords first, in this same transaction: this works even when the AI is down.
         takeover = req["human_takeover"]
@@ -90,6 +88,18 @@ def receive(channel: str, customer_ref: str, provider_id: str, body: str,
         if takeover:  # a person has this chat, so there is nothing for the AI to do
             conn.execute("update messages set processed_at = now() where id = %s", (mid,))
             conn.execute("update requests set needs_person = true where id = %s", (rid,))
-        if photo_dropped:
-            notice(conn, rid, "photo_dropped")
     return rid
+
+
+def is_known(conn, channel: str, provider_id: str) -> bool:
+    return bool(conn.execute("select 1 from messages where provider_id = %s", (f"{channel}:{provider_id}",)).fetchone())
+
+
+def add_photo(channel: str, provider_id: str, photo: tuple[str, bytes] | None, lost: str | None) -> None:
+    """Attach a photo to a stored message, or tell the customer why it was `lost`."""
+    with tx("customer") as conn:
+        m = conn.execute("select id, request_id from messages where provider_id = %s", (f"{channel}:{provider_id}",)).fetchone()
+        if photo:
+            conn.execute("insert into attachments (message_id, mime, data) values (%s, %s, %s)", (m["id"], *photo))
+        else:
+            notice(conn, m["request_id"], lost)

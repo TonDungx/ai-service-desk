@@ -63,39 +63,28 @@ _ALARM = _any(
           r"going off|went off|goes off|ringing|scream\w*|blaring|sounding|keu|reo|hu|ru", 4),
     r"(?:carbon monoxide|co) (?:alarm|detector)(?: \w+){0,6} (?:wont stop|beep\w*|\d+)",
 )
-# Harmless uses of danger words. Removed before the rules run, so the rest of the message still counts.
+# Harmless uses of danger words. Removed before the rules run, so the rest of the message still counts. Think twice
+# before adding one: "no gas smell" was here once, and hid "no gas smell upstairs, it is all in the basement".
 _RUNS = re.compile(r"( (?:may|quat|nuoc|voi|dong ho|dieu hoa|tu lanh)(?: (?!boc |bi |phat )\w+){0,5} chay)(?= )")
 _HARMLESS = _any(
     r"may giat|(?:may )?(?:hut|khu) (?:mui|khoi)(?: bep)?|(?:hut|khu) (?:MUI|KHOI)|ong (?:khoi|KHOI)(?! (?:bay|day))",
     r"(?:mau_? )?(?:xam|ghi) (?:khoi|KHOI)|mau_? (?:khoi|KHOI)|smoke gr[ae]y|hut(?: \w+){0,3} (?:khoi|KHOI)",
     # Figures of speech, and damage that is already history
-    r"on fire with|explosion of colou?rs?|(?:sticker|culture|price|what a) shock|shock absorbers?|"
-    r"shock(?:s|ed)?(?: (?!from|off|touch\w*|plug\w*|turn\w*|open\w*)\w+){0,5} (?:saw|see|seeing|read|heard|bills?|prices?|quotes?|costs?|expensive)(?!(?: \w+)* (?:touch|plug|switch))|"
-    r"(?:CHAY|chay) tui|khuyen mai SAP|"
-    r"(?:burst pipe|flood|smoke|fire) (?:damage|stains?)|am_? (?:khoi|KHOI)|stuck (?:choosing|deciding)|flood\w*(?: \w+){0,2} (?:back in|in \d{4}|last (?:year|month|summer|winter)|years ago)|"
+    r"on fire with|explosion of colou?rs?|(?:sticker|culture) shock|shock absorbers?|(?:CHAY|chay) tui|khuyen mai SAP|"
+    r"(?:burst pipe|flood|smoke|fire) damage|flood\w*(?: \w+){0,2} (?:back in|in \d{4}|last (?:year|month|summer|winter)|years ago)|"
     r"nam (?:ngoai|truoc|kia)(?: \w+){0,3} (?:NGAP|ngap)|truoc(?: day)? bi (?:NGAP|ngap)",
     r"(?:bao|chua|phong|chong|dap) (?:chay|CHAY|khoi|KHOI)|(?:chay|CHAY)(?: cai)? (?:noi|chao|xoong)",
     r"bong_?(?: den)?(?: \w+){0,3} (?:chay|CHAY)(?! (?:no|NO|lan))|(?:chay|CHAY) (?:bong_?|cau chi)|cau chi(?: \w+){0,2} (?:chay|CHAY)",
-    r"thay (?:\w+ )?khoi go(?! (?:chay|boc|bay))|GIAT (?:minh|nuoc|cuc|tem|do)|rung GIAT",
     r"(?:noi|chao|xoong)(?: \w+)? (?:chay|CHAY)(?: \w+){0,2} day|(?:gia|danh|bat|len) (?:lua|LUA)",
     r"(?:khong|ko|k|chua|noi|nhin) (?:ro)(?! ri)|ro rang|(?:ri|gi) set|(?:SAP|sap) (?:nguon|mang|xep)|may tinh(?: bi)? SAP",
-    r"khong (?:the )?(?:NO|no)(?: may)?|(?:khong|ko) (?:ro|RO) ri gi|bao (?:ro|RO) (?:ri )?(?:khi|KHI)(?: (?:gas|ga))?|(?:NO|no) may|(?:den|dien)(?: \w+)? chap chon|chap chon",
+    r"khong (?:the )?(?:NO|no)(?: may)?|(?:NO|no) may|(?:den|dien)(?: \w+)? chap chon|chap chon",
     r"(?:ga|gas) (?:giuong|goi|nem|trai giuong|lanh)|(?:drap|bo) ga|voi (?:phun|PHUN)|phun son",
     r"(?:smoke|fire|co|gas|carbon monoxide) (?:alarm|detector|sensor)s?",
-    r"fire (?:door|place|surround|pit|extinguisher|escape|blanket|rated|proof|resistant|station|wood)s?|(?:wont|doesnt|not) fire",
+    r"fire (?:door|place|pit|extinguisher|escape|blanket|rated|proof|resistant|station|wood)s?|(?:wont|doesnt|not) fire",
     r"can ho|(?:giup|dong|hang) ho|khong(?: co| ra| len)? (?:lua|LUA)|den(?: \w+){0,3} lo mo|voi xit|spray (?:hose|head)|hose spray|"
     r"DO (?:be tong|mo hoi|rac|day|keo|dau|muc)|(?:not|isnt|no)(?: an?)? emergency|emergency (?:light|exit)s?|khong (?:phai )?khan cap",
     r"flood ?lights?|spark plugs?|ignit\w*(?: \w+){0,3} spark\w*|(?:wood|log) burning|burn(?:t|ed) out|ceasefire",
 )
-
-# "No gas smell, the pilot light just goes out" is about the light. The word gas stays, so that "no gas smell, the
-# pipe is hissing" still counts. When anything in the message casts doubt, the denial is not believed at all.
-_NO_SMELL = _any(
-    r"(?:no|not an?|not any|isnt an?|isnt any)(?: \w+)? (?:gas smell|smell of gas)|(?:cant|cannot|dont|do not) smell (?:any )?gas",
-    r"(?:khong|ko|k|hong)(?: he)? (?:co|nghe|thay|ngui|ngui thay|nghe thay|co thay)(?: co)? (?:mui|MUI) (?:gas|ga)",
-)
-_DOUBT = _any(r"but|though|although|however|yet|now|any ?more|any|again|think|maybe|not sure|says?|said|told|feel\w*|sick|ill|headaches?|sleepy|"
-              r"\w*smell\w*|stink\w*|nhung|ma|con|nua|gio|hinh nhu|chac (?:la|vay|the|khong)|bao|noi|sao|khong biet|met|dau dau|choang|mui|MUI")
 
 _GAS = r"gass?|gaz|ga|propane|butane|lpg|khi dot"
 _ELECTRIC = (r"dien(?! (?:thoai|tu|nuoc|may|lanh))|o cam|o dien|day dien|cong tac|cau dao|aptomat|at to mat|phich cam|"
@@ -114,7 +103,7 @@ _RULES = (
     r"(?:trung|dut|thung|VO|vo|BE) (?:\w+ )?(?:ong|day) (?:dan )?(?:gas|ga)|(?:hit|cut|drilled|burst)(?: \w+){0,3} gas (?:pipe|line|main)",
     r"theres gas|there is gas|(?:co|nghe|thay) hoi (?:gas|ga)|left (?:the )?gas on|hiss\w*(?: \w+){0,4} (?:cooker|stove|hob|oven|boiler|meter)|(?:cooker|stove|hob|oven|boiler|meter)(?: \w+){0,3} hiss\w*|rotten eggs?|trung thoi|fumes|(?:KHI|khi) (?:\w+ )?(?:PHUT|phut ra|xit|xi|XI)",
     # Fire and smoke
-    r"CHAY|KHOI|khet|hoa hoan|boc (?:khoi|chay|lua|KHOI|LUA)|chay nha|chay (?:den thui|rui|lan)",
+    r"CHAY|KHOI|khet|hoa hoan|boc (?:khoi|chay|lua|KHOI|LUA)|chay nha|chay (?:den thui|rui|lan|bung)",
     r"(?:boc|bung|tia|toe|xet|net|nhay|phut|PHUT|co|ra|lan|thay) (?:lua|LUA)(?! (?:yeu|nho yeu|vang|xanh))|(?:lua|LUA) (?:lan|boc|bung|chay|CHAY|lon|ra|ngun)",
     r"(?:co|nhieu|day|thay|toan|mu|xi) khoi(?! dong)|khoi (?:dang )?(?:boc|den|day|nghi|bay|mu|trang|chui|tuon|toa)",
     # "nha toi dang chay" is a house on fire, "nuoc nha toi chay yeu" and "may lanh dang chay" are not.
@@ -132,10 +121,10 @@ _RULES = (
     r"(?:nuoc|dot|ngam|chay)(?: \w+){0,4} (?:vao|vo|qua|trong|xuong|toi|den|len)(?: \w+)? (?:o dien|o cam|tu dien|cau dao|den tran_?|bang dien)",
     r"(?:o dien|o cam|tu dien)(?: \w+){0,2} (?:ngam|uot|ngap)",
     r"sparks?|sparking|sparked|short circuit\w*|electrocut\w*",
-    # From any appliance, tap or switch. "Shock" at a bill was removed above.
-    r"shocks?|shocked (?:by|when|from|off|me|us|him|her|my)|jolts?|zapp?(?:s|ed|ing)?|tingl\w*",
+    # From any appliance, tap or switch. Shock at a bill also counts: telling the two apart hid real ones.
+    r"shocks?|(?:got|get|getting|been) shocked|shocked (?:by|when|from|off|me|us|him|her|my)|jolts?|zapp?\w*|tingl\w*",
     _near(r"buzz\w*|(?:a|is|electric\w*|small|slight) current", r"touch\w*", 5),
-    _near(r"GIAT", r"cham|dung|so|rua|cam|mo|tam|tay|nguoi|te_|tu lanh|may giat_|lo vi song|lo nuong|bep|voi|am|noi com|may|vo_", 5),
+    _near(r"(?<!rung )GIAT(?! (?:nuoc|cuc))", r"cham|dung|so|rua|cam|mo|tam|tay|nguoi|te_|tu lanh|may giat_|lo vi song|lo nuong|bep|voi|am|noi com|may|vo_", 5),
     r"bi giat|(?:cham|dung|so|rua|mo)(?: \w+){0,5} (?:la|thi|lai|thay) giat|te_ te_|te te|te_ (?:ran|ca|cong|lien)|"
     r"nhiem dien|(?:vo_?|voi nuoc|voi sen)(?: \w+){0,3} co dien",
     _near(_WIRING, r"bare|exposed|burning|crackl\w*|buzz\w*|arcing", 4),
@@ -159,7 +148,7 @@ _RULES = (
     rf"(?:{_HOUSE})(?: \w+){{0,4}} (?:DO|ROI)|tuong(?: \w+){{0,4}} do (?:sang|len|xuong|vao)|treo bang(?: \w+)? day dien|sup (?:xuong|do)|(?:do|DO) sup|sat lo",
     r"SAP|(?:bi|dang|muon|gan) sap|sap (?:tung|mot)|sap_? (?:ROI|DO|roi xuong)|(?:gach|ngoi|be tong|kinh)(?: \w+)? (?:ROI|roi|rot) (?:xuong|trung)|sap (?:do|sap)|do sap|sap (?:tran|nha|mai|tuong|xuong)|collaps\w*|cav(?:ed|ing|es) in",
     rf"(?:{_BUILDING})(?: (?!tiles?|shelf|shelves|paint|paper|lights?|lamp|clock|units?|cabinet|mirror|picture)\w+){{0,7}} "
-    r"(?:falling|fell|fall|com(?:ing|es) down|came down|sagging|bulging|bowing|leaning|cracking|tilting|tipping|swinging|dropped|pulling away|com(?:e|ing) away|came (?:away|through)|hanging by|breaking away|giving way|gave way|crumbling)",
+    r"(?:falling|fell|fall|com(?:ing|es) down|came down|sagging|bulging|bowing|leaning|cracking|tilting|tipping|swinging|dropped|pulling away|com(?:e|ing) away|came (?:away|through)|hanging (?:by|off|loose|over)|breaking away|giving way|gave way|crumbling)",
     r"fall(?:ing|en)?(?: down)? (?:from|off|through) (?:the |my |our )?(?:ceiling|roof)|beams? (?:\w+ ){0,2}(?:creak|groan)\w*|crack(?: \w+){0,5} (?:opened|opening|widening|wider)",
     # People
     r"trapped|had a (?:\w+ )?fall|moaning|chest (?:feels? |is )?(?:tight|pains?|hurts)|injur\w*|bleed\w*|unconscious|passed out|faint(?:ed|ing)|dizzy|(?:cant|cannot|hard to|trouble) breath\w*",
@@ -168,7 +157,7 @@ _RULES = (
     r"(?:cut|burnt|burned|broke|hurt) (?:my|his|her) (?!pan|pot|toast|phone|lamp|chair)\w+|locked (?:himself|herself|themselves)",
     _near(r"lifts?|elevators?", r"stuck|trapped|jammed|wont open", 8) + r"|(?:lift|elevator)(?: \w+){0,3} (?:stopped|dropped|fell)", _near(r"thang may", r"ket|ben trong|o trong|tut|ROI|dung (?:giua|im)|kep", 9),
     r"(?<!nghien )(?:cuu|CUU)|bi thuong|MAU|(?:chay|chay_|nhieu) mau(?! (?:trang|xanh|vang|do_?|den|xam|son))|mau (?:chay|ra)|NGAT|ngat xiu|"
-    r"bat tinh|kho tho|chong mat|ngo doc|nhuc dau|buon non|XIU|(?:bi|vua) xiu|throwing up|feel(?:ing)? sick|nause\w*|ket (?:tay|chan|dau|nguoi)|khong cu dong|bat dong|khong tho duoc|ngop|dut tay|bi kep|kep (?:tay|chan|dau)|(?:nga|te) (?:tu|xuong|trong|cau thang|gay)|(?:bi|te) nga|NGA(?! (?:tu|ba|nam|sau|bay)_?(?= ))|(?:bi )?BONG|bong (?:tay|chan|nang)|(?:goi|keu)(?: \w+){0,3} (?:khong|ko) (?:day|phan ung)",
+    r"bat tinh|kho tho|chong mat|ngo doc|nhuc dau|buon non|XIU|(?:bi|vua) xiu|throwing up|feel(?:ing)? sick|nause\w*|ket (?:tay|chan|dau|nguoi)|khong cu dong|bat dong|khong tho duoc|ngop|dut tay|bi kep|kep (?:tay|chan|dau)|(?:nga|te) (?:tu|xuong|trong|cau thang|gay)|(?:bi|te) nga|NGA(?! (?:tu|ba|nam|sau|bay)_?(?= ))|NGA tu (?:mai|thang|cau thang|tren|lau|tang|gac|cay|ban cong|san thuong)|bi nhot|khong dong day|(?:bi )?BONG|bong (?:tay|chan|nang)|(?:goi|keu)(?: \w+){0,3} (?:khong|ko) (?:day|phan ung)",
     r"(?:DE|de) (?:len (?:\w+ )?(?:nguoi|chan|tay|dau|con|be_?)|ngang|trung|chan)|trung (?:dau|mat|nguoi|chan)",
     rf"(?:{_NGUOI})(?: \w+){{0,3}} (?:lo mo|TE(?! ra))",
     rf"(?:{_PERSON}|\w*dad|\w*ma|\w*pa)(?: (?!in love)\w+){{0,2}} (?:fell|fallen)|(?:is|isnt|not|wont)(?: not)? (?:replying|responding|answering|moving|waking|wake)(?: (?:us|me|up))?|"
@@ -182,9 +171,6 @@ _EMERGENCY = _any(*_RULES)
 
 
 def _without_harmless(words: str) -> str:
-    believed = _NO_SMELL.sub("- gas", words)
-    if not _DOUBT.search(believed):
-        words = believed
     return _HARMLESS.sub("-", _RUNS.sub(r"\1_", words))
 
 
@@ -224,6 +210,16 @@ NOTICES = {
     "ai_down": {
         "en": "Our assistant is not available right now, so a person on our team will reply here.",
         "vi": "Trợ lý tự động hiện không hoạt động, nên nhân viên của chúng tôi sẽ trả lời bạn tại đây.",
+    },
+    "photo_busy": {
+        "en": "Your message arrived, but the photo was not saved because we are receiving many at the moment. "
+              "Please send it again in a minute.",
+        "vi": "Chúng tôi đã nhận được tin nhắn, nhưng chưa lưu được ảnh vì đang có quá nhiều ảnh gửi đến. "
+              "Bạn gửi lại ảnh sau ít phút nhé.",
+    },
+    "photo_bad": {
+        "en": "Your message arrived, but the photo could not be opened. Please describe what it shows.",
+        "vi": "Chúng tôi đã nhận được tin nhắn, nhưng không mở được ảnh. Bạn hãy mô tả nội dung ảnh nhé.",
     },
     "photo_dropped": {
         "en": "Your message arrived, but the photo was not saved because you have sent a lot today. "

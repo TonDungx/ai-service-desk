@@ -145,6 +145,8 @@ def _answer(request_id: int, usage: dict | None) -> None:
         else:
             conn.execute("insert into outbox (request_id, template, message_id) values (%s, 'message', %s)",
                          (request_id, mid))
+            if output_guard.hands_over(reply):  # it said so without calling the tool, so do it here
+                conn.execute("update requests set human_takeover = true, needs_person = true where id = %s", (request_id,))
 
 
 def deliver_one() -> bool:
