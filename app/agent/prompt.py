@@ -24,15 +24,13 @@ Write to the customer in {language}, in one or two short friendly sentences, wit
 Saved so far:
 category: {category}
 address: {address}
-details: {details}
-request status: {status}"""
+details: {details}"""
 
 
 def build(request: dict, history: list[dict]) -> list[dict]:
     customer_text = " ".join(m["body"] for m in history if m["sender"] == "customer")
     system = SYSTEM.format(
         language={"vi": "Vietnamese (tiếng Việt)", "en": "English"}[language(customer_text)],
-        status=request["status"],
         **{k: request[k] or "(missing)" for k in ("category", "address", "details")})
     # ponytail: last 20 messages fit num_ctx; summarise older ones if chats get longer.
     return [{"role": "system", "content": system}] + [

@@ -3,7 +3,7 @@ from . import text
 from .db import tx
 from .settings import env
 
-CLOSED = ["paid", "disputed", "cancelled"]
+CLOSED = ["paid", "cancelled"]  # a message after these opens a new request
 
 
 def add_message(conn, request_id: int, sender: str, body: str) -> int:
@@ -63,6 +63,11 @@ def receive(channel: str, customer_ref: str, provider_id: str, body: str,
         if text.is_emergency(body) and not (req["is_emergency"] and takeover):
             conn.execute("update requests set is_emergency = true, human_takeover = true where id = %s", (rid,))
             notice(conn, rid, "emergency")
+            takeover = True
+        elif not takeover and req["status"] != "requested":
+            # Intake is over. "Yes, I accept the quote" needs somebody who can act on it.
+            conn.execute("update requests set human_takeover = true where id = %s", (rid,))
+            notice(conn, rid, "handoff")
             takeover = True
         elif not takeover and messages_today(conn, req["viewer_key"]) > int(env("DAILY_MESSAGE_LIMIT", "10")):
             conn.execute("update requests set human_takeover = true where id = %s", (rid,))

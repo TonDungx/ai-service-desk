@@ -4,7 +4,7 @@ import { api, CATEGORY, Config, Message, money, Status, usePoll } from "../lib";
 
 type Row = {
   id: number; channel: "web" | "whatsapp" | "sms"; category: string | null; address: string | null; is_emergency: boolean;
-  human_takeover: boolean; status: Status; last_body: string | null; last_sender: string | null; last_at: string | null; send_failed: boolean;
+  human_takeover: boolean; status: Status; last_body: string | null; last_at: string | null; send_failed: boolean; needs_person: boolean;
 };
 type Detail = {
   id: number; channel: Row["channel"]; customer: string; category: string | null; address: string | null; details: string | null;
@@ -79,7 +79,7 @@ export default function StaffPage() {
             <b>{r.category ? CATEGORY[r.category]?.[0] : "Not sorted yet"} <span className="soft">{r.id}</span></b>
             <span className="soft">{STATUS[r.status]}</span>
             {r.is_emergency && <span className="urgent">Emergency</span>}
-            {!r.is_emergency && r.human_takeover && r.last_sender !== "staff" && r.status === "requested" && <span className="urgent">Needs a person</span>}
+            {!r.is_emergency && r.needs_person && <span className="urgent">Needs a person</span>}
             {r.send_failed && <span className="urgent">A message was not delivered</span>}
             <span className="last">{r.last_body}</span>
             <span className="last">{label(r.channel)}{r.last_at && `, ${time(r.last_at)}`}</span>

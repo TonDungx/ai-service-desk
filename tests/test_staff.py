@@ -95,6 +95,19 @@ def test_photo_is_checked_and_private(client):
     assert client.get(f"/api/staff/photos/{pid}").status_code == 401
 
 
+def test_answer_to_a_quote_goes_to_a_person(staff, say):
+    rid = say("My tap leaks")  # the scripted AI is down in this test, so silence it first
+    with tx() as conn:
+        conn.execute("update messages set processed_at = now()")
+    post(staff, rid, "quote", cents=9000)
+    assert not staff.get("/api/staff/requests").json()[0]["needs_person"]
+    say("Yes, I accept")
+    assert staff.get("/api/staff/requests").json()[0]["needs_person"]
+    assert one("select count(*) as n from messages where processed_at is null and sender = 'customer'")["n"] == 0
+    post(staff, rid, "status", to="approved")
+    assert not staff.get("/api/staff/requests").json()[0]["needs_person"]
+
+
 def test_simulated_delivery_is_labelled(staff, say):
     rid = say("My tap leaks", ref="15550001111", channel="whatsapp")
     post(staff, rid, "reply", text="Hello")

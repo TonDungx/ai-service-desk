@@ -58,11 +58,16 @@ def list_requests():
     with tx() as conn:
         return conn.execute(
             """select r.id, r.channel, r.category, r.address, r.is_emergency, r.human_takeover, r.status, r.created_at,
-                      m.body as last_body, m.sender as last_sender, m.created_at as last_at,
+                      m.body as last_body, m.created_at as last_at,
                       exists (select 1 from outbox o where o.request_id = r.id and o.sent_at is null
-                              and o.attempts > 0) as send_failed
+                              and o.attempts > 0) as send_failed,
+                      r.human_takeover and r.status not in ('paid','cancelled') and
+                        (select max(created_at) from messages where request_id = r.id and sender = 'customer') >
+                        coalesce(greatest(
+                          (select max(created_at) from messages where request_id = r.id and sender = 'staff'),
+                          (select max(at) from audit_log where request_id = r.id)), '-infinity') as needs_person
                from requests r
-               left join lateral (select body, sender, created_at from messages
+               left join lateral (select body, created_at from messages
                                   where request_id = r.id and held_reason is null order by id desc limit 1) m on true
                order by (r.is_emergency and r.status in ('requested','quoted','approved','contractor_accepted')) desc,
                         coalesce(m.created_at, r.created_at) desc
