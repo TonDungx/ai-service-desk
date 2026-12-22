@@ -126,6 +126,8 @@ def test_tool_syntax_never_reaches_the_customer(say, ai):
     worker.run_once()
     assert visible() == [("system", text.NOTICES["ai_down"]["en"])]
     assert output_guard.check('ask_customer("Hi")') == "internal text"
+    assert output_guard.check('escalate({"reason": "x"})') == "internal text"
+    assert output_guard.check("I can't confirm that, so I will escalate it to our staff.") is None
 
 
 @pytest.mark.parametrize("value,share,customer,ok", [

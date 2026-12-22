@@ -64,7 +64,7 @@ def ask_ai(request: dict, history: list[dict], usage: dict | None = None) -> tup
         if said:
             return "reply", said[-1]
         messages.append({"role": "system", "content": "Nothing was sent. Use ask_customer or escalate."})
-    raise llm.LLMError("no usable answer within the round limit")
+    raise llm.LLMError(f"no usable answer within the round limit, last: {str(reply)[:200]}")
 
 
 def answer(request_id: int, usage: dict | None = None) -> None:

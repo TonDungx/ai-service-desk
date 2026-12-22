@@ -127,7 +127,7 @@ export default function CustomerPage() {
       </header>
 
       {wide ? <aside className="sheet"><h2>{t.sheet}{req && <span className="soft"> {t.nr} {req.id}</span>}</h2>{sheetBody}</aside> : (
-        <details className="sheet">
+        <details className="sheet" onToggle={() => end.current?.scrollIntoView({ block: "end" })}>
           <summary><div><h2>{t.sheet}</h2>
             {req && <span className="soft">{t.nr} {req.id}: {past || t.steps[req.status]}</span>}</div></summary>
           {sheetBody}

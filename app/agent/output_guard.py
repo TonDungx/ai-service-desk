@@ -37,7 +37,7 @@ _RULES = {
         r"[$€£]\s?\d|\b\d[\d.,]*\s?(usd|dollars?|vnd|dong|trieu|nghin|k)\b|"
         r"\b(the )?(price|cost|quote|total) (is|will be|would be)\b|\b(gia|chi phi|tong cong) (la|khoang)\b"
     ),
-    "internal text": re.compile(r"save_details|ask_customer|\bescalate\b|is_emergency|saved so far|</?tool_call"),
+    "internal text": re.compile(r"save_details|ask_customer|\bescalate ?[({]|is_emergency|saved so far|</?tool_call"),
     "wrong language": re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\u0400-\u04ff]"),
 }
 
