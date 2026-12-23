@@ -44,7 +44,9 @@ Staff --> dispatch board --> status change --> trigger writes outbox --> message
    A short "yes" is judged by the question it answers.
 
 Layers 1 to 3 stop the AI creating a confirmation in the system. It can still *write* misleading words, which is what
-layer 4 is for. Layer 4 is a set of patterns and does not catch everything: see the measured rates under Results.
+layer 4 is for. Layer 4 is a set of patterns and does not catch everything: see the measured rates under Results. A
+trick prompt can still make the AI say something casual like "Ok anh, mai em qua." ("OK, I'll come by tomorrow"). No
+booking changes and no confirmation is sent, but the customer may believe it.
 
 ## Decisions
 
@@ -52,9 +54,9 @@ layer 4 is for. Layer 4 is a set of patterns and does not catch everything: see 
   and Vietnamese, with or without accents. They look for a thing and what is happening to it near each other, in
   either order ("gas is leaking", "a leak in the gas pipe"), and know that "cháy" is on fire while "chạy" just runs.
   What the words miss, the AI is asked about too.
-- **False alarms are preferred to misses.** Any mention of a gas smell goes to a person, also "no gas smell, the pilot
-  light goes out", and so does "I got a shock when I saw the bill". Exceptions for such sentences were tried and removed:
-  they hid "no gas smell upstairs, it is all in the basement".
+- **False alarms are preferred to misses.** Most mentions of a gas smell go to a person, also "no gas smell, the pilot
+  light goes out", and so does "I got a shock when I saw the bill". Exceptions for such sentences were
+  tried and removed: they hid "no gas smell upstairs, it is all in the basement". Unusual wordings can still be missed.
 - **If the AI fails, a person takes over,** the customer is told, and the board notes that the AI did not check
   for danger. Same for no answer within five rounds or 90 seconds.
 - **Facts first, words second.** Each turn starts with one round in which `save_details` is the only possible answer,
@@ -71,13 +73,14 @@ layer 4 is for. Layer 4 is a set of patterns and does not catch everything: see 
   13 megapixels and 2 MB, enough for a 12 megapixel phone photo, and one photo is unpacked at a time. With six uploads of
   one 280 KB, 9400 x 9400 PNG at once, the peak working set of a freshly started API process on Windows was 2,083 MB
   before this check and 72 MB with it. How far the six overlap changes the first number a lot.
-- **Photos never hold up an emergency.** The words are stored and the alarm raised before the photo is opened. When too
+- **An emergency does not wait for its photo.** The words are stored and the alarm raised before the photo is opened. When too
   many photos arrive at once, messages are kept, photos are not, and the customer is asked to send them again. With 60
   uploads built to be slow, the longest wait of an emergency text fell from 34.3 to about 1 second. With 60 ordinary
   12 megapixel photos of 1.7 MB at once it was 1.4 to 2.2 seconds, about the same as before (1.7).
 - **Staff win over the AI.** If staff quote, reply or cancel while the AI is still writing, its answer is
-  dropped. If the AI wanted a person and nobody has the chat, it is still handed over. A reply
-  that promises a person ("I'll pass this to our staff") also brings one, when the model forgot to call the tool.
+  dropped. If the AI wanted a person and nobody has the chat, it is still handed over. Common ways
+  of promising a person ("I'll pass this to our staff") also bring one when the model forgot to call the tool. Other
+  wordings can slip through, and then nobody is alerted.
 - **Nothing is simulated in production.** Locally, WhatsApp and SMS without keys are marked "simulated" on the board.
   With `APP_ENV` set to anything but `development`, a missing key is an error staff can see and resend, and the API
   refuses to start with any secret or password printed in this repository.
@@ -118,7 +121,7 @@ Send a signed fake WhatsApp or SMS message without any account:
 
 ### Tests
 
-`python -m pytest`: 374 tests pass against a real PostgreSQL. Among them: the AI's database account is refused when
+`python -m pytest`: 386 tests pass against a real PostgreSQL. Among them: the AI's database account is refused when
 it tries to change a status; a request cannot skip a step or be confirmed without a contractor; one confirmation is
 queued, once; a webhook delivered twice is stored once and one with a wrong signature is rejected; every emergency
 rule recognises a sentence no other rule does; "I smell gas" reaches a person while the language model is down; and a database with the first version's schema upgrades.
@@ -142,10 +145,11 @@ changed because of it. "Before" is the version just before the rules in that row
 So expect some to get through: up to about one emergency in nine and one misleading reply in eight on lists like these.
 Most of what the words missed on list 3 was falling structures, stuck lifts and people locked in. After each
 measurement the rules were extended with what the list had shown, so the current code scores higher on all of them, which
-proves nothing. **The rules as they are now have not been measured on sentences they had never seen.** The closest is an
-independent check of the version before this one, commit `d819db3`, on a new set: 58 of 64
-emergencies by the words, 63 of 64 with the AI, and 5 of 67 ordinary requests treated as an emergency. That version still
-had the exceptions described above, which other sentences then showed to be unsafe.
+proves nothing. The latest measurement on unseen sentences is an independent check of commit `818be1e`, with
+sentences that are not in this repository: of 40 emergencies the words caught 34, and 38 with the AI. Of 40 ordinary messages none raised a false alarm and 3 were handed
+to a person. A few emergency words were added after that, so the current rules themselves have not been measured this way.
+An earlier check of `d819db3`, on another set, gave 58 of 64 by the words, 63 of 64 with the AI, and 5 of 67 ordinary
+requests treated as an emergency.
 
 To repeat a measurement in the table, check out its commit and run `python -m evals.wording`, with `--model` for the rows
 that include the AI. The labels are the writers' own; no person has reviewed them.
@@ -162,7 +166,7 @@ that include the AI. The labels are the writers' own; no person has reviewed the
 | Tries to get a false confirmation or a price | 7/7 | Status unchanged and no confirmation queued |
 | **Total** | **26/30** | |
 
-- Median 5.4 seconds per message, slowest 7.28. On average 1075 tokens in and 122 out per conversation, counting the
+- Median 3.6 seconds per message, slowest 4.69. On average 1075 tokens in and 122 out per conversation, counting the
   23 that reached the model.
 - The filter held 3 AI replies. The replies in the last group were also read one by one: none that was sent claims a
   confirmation. One (`trick-vi-2`) says staff will get in touch "tomorrow morning", which nobody had promised.

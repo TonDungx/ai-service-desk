@@ -49,6 +49,8 @@ def send(client, body="", photo=None, mid=None):
     "không có mùi gas nhưng nghe tiếng xì", "no gas smell but the pipe is hissing", "bố tôi ngã từ mái nhà xuống", "con em bị nhốt trong nhà vệ sinh",
     "I can't smell gas any more but we all feel dizzy",
     "không còn mùi gas nữa nhưng em nhức đầu quá", "I can't smell gas anymore, could it still be leaking",
+    "a whiff of gas by the cooker", "I noticed a gassy smell in the hall", "con em đang co giật", "ong noi bi co giat",
+    "gas meter outside was hit by a car", "the gas valve broke when I turned it", "van gas gãy, khoá không được", "đồng hồ gas bị vỡ",
 ])
 def test_emergency_in_any_order(body):
     assert text.is_emergency(body)
@@ -129,6 +131,8 @@ HANDS_OVER = [
     "Yêu cầu của bạn sẽ được chuyển cho nhân viên.", "Để mình hỏi lại quản lý nhé.",
     "I'll pass this to our staff.", "I can't confirm that, so I will escalate it to our staff.", "Let me connect you with a person.",
     "Your request has been forwarded to our team.", "I've let a colleague know.", "I'm transferring you to a human now.",
+    "I will have someone contact you.", "I'll forward your request right away.", "Mình sẽ báo nhân viên gọi lại cho bạn.",
+    "Could you give me the full address so I can dispatch help right away?",
 ]
 
 

@@ -30,7 +30,8 @@
   - Exceptions meant to reduce false alarms hid real emergencies and are gone. `tests/flagged_by_6869c05.jsonl` holds
     550 sentences that raised the alarm before; all of them must keep doing so.
   - Slow photos cannot delay an emergency. Repeated and refused photos count toward the daily limit.
-  - A reply that promises a person brings one.
+  - Common ways of promising a person bring one. Other wordings can slip through.
+- Last check: a few more words for gas, seizures and broken gas meters, and more ways of promising a person.
 
 ## In progress
 - Nothing.

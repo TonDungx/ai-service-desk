@@ -129,10 +129,11 @@ _STAFF_WORD = (r"[^.!?]{0,60}\b(staff|team|persons?|people|humans?|colleagues?|m
                r"nhan vien|bo phan|quan ly|dong nghiep|nguoi (?:that|phu trach)|ky thuat)\b")
 _HANDS_OVER = re.compile(
     r"\b((i|we)('ll| will|'m| am|'re| are|'ve| have)|let me)( now| just| also| already| going to| gonna)* "
-    r"(pass|transfer|forward|hand|connect|escalat|refer|send|sent|get|got|put|bring|notif|alert|inform|let|tell|told|ask|flag)\w*\b" + _STAFF_WORD +
+    r"(pass|transfer|forward|hand|connect|escalat|refer|send|sent|get|got|put|have|bring|notif|alert|inform|let|tell|told|ask|flag)\w*\b" + _STAFF_WORD +
+    r"|\b(i|we)('ll| will)( now| just| also)* (forward|escalate|pass) (this|that|your|the|it)\b|\bso (that )?(i|we) can (dispatch|send (help|someone|somebody))\b"
     r"|\b(will be|is being|has been|have been|was) (passed|transferred|forwarded|handed|escalated|referred|sent)\b" + _STAFF_WORD +
     r"|\b(se|dang|da|xin|xin phep|de (toi|minh|em|ben em|ben minh|chung toi)) (duoc )?"
-    r"(chuyen|gui|ket noi|noi may|nho|hoi|thong bao|bao (cho|lai|voi)|trao doi)\b" + _STAFF_WORD)
+    r"(chuyen|gui|ket noi|noi may|nho|hoi|thong bao|bao (cho|lai|voi)|bao(?= (nhan vien|bo phan|quan ly|dong nghiep|ky thuat))|trao doi)\b" + _STAFF_WORD)
 
 
 def hands_over(text: str) -> bool:

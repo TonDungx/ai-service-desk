@@ -99,9 +99,10 @@ _NGUOI = r"nguoi|be|be_|con|chau|me|bo|ba|ong|chong|vo|vo_|dua|toi|minh|em|chi|a
 _RULES = (
     # Gas
     _near(_GAS, r"mui|MUI|ngui|ro|RO|ro ri|ri|xi|XI|ho|HO|phun|xit|PHUT|phut (?:ra|manh)|thoat|nong nac|NO|khoan trung|"
-                r"\w*smell\w*|lea?e?k\w*|odou?rs?|stink\w*|stench|reek\w*|hiss\w*|escap\w*|coming out|blowing|everywhere", 8),
-    r"(?:trung|dut|thung|VO|vo|BE) (?:\w+ )?(?:ong|day) (?:dan )?(?:gas|ga)|(?:hit|cut|drilled|burst)(?: \w+){0,3} gas (?:pipe|line|main)",
-    r"theres gas|there is gas|(?:co|nghe|thay) hoi (?:gas|ga)|left (?:the )?gas on|hiss\w*(?: \w+){0,4} (?:cooker|stove|hob|oven|boiler|meter)|(?:cooker|stove|hob|oven|boiler|meter)(?: \w+){0,3} hiss\w*|rotten eggs?|trung thoi|fumes|(?:KHI|khi) (?:\w+ )?(?:PHUT|phut ra|xit|xi|XI)",
+                r"\w*smell\w*|lea?e?k\w*|odou?rs?|stink\w*|stench|reek\w*|hiss\w*|escap\w*|coming out|blowing|everywhere|whiffs?", 8),
+    r"(?:trung|dut|thung|VO|vo|BE) (?:\w+ )?(?:ong|day) (?:dan )?(?:gas|ga)|(?:hit|cut|drilled|burst)(?: \w+){0,3} gas (?:pipe|line|main)|" +
+    _near(r"gas (?:meter|valve)s?|(?:van|dong ho_?) (?:gas|ga)", r"hit|struck|knocked|broke\w*|snapped|cracked|damaged|GAY|gay|VO|vo|BE|be|hong|hu", 6),
+    r"theres gas|there is gas|gassy|(?:co|nghe|thay) hoi (?:gas|ga)|left (?:the )?gas on|hiss\w*(?: \w+){0,4} (?:cooker|stove|hob|oven|boiler|meter)|(?:cooker|stove|hob|oven|boiler|meter)(?: \w+){0,3} hiss\w*|rotten eggs?|trung thoi|fumes|(?:KHI|khi) (?:\w+ )?(?:PHUT|phut ra|xit|xi|XI)",
     # Fire and smoke
     r"CHAY|KHOI|khet|hoa hoan|boc (?:khoi|chay|lua|KHOI|LUA)|chay nha|chay (?:den thui|rui|lan|bung)",
     r"(?:boc|bung|tia|toe|xet|net|nhay|phut|PHUT|co|ra|lan|thay) (?:lua|LUA)(?! (?:yeu|nho yeu|vang|xanh))|(?:lua|LUA) (?:lan|boc|bung|chay|CHAY|lon|ra|ngun)",
@@ -157,7 +158,7 @@ _RULES = (
     r"(?:cut|burnt|burned|broke|hurt) (?:my|his|her) (?!pan|pot|toast|phone|lamp|chair)\w+|locked (?:himself|herself|themselves)",
     _near(r"lifts?|elevators?", r"stuck|trapped|jammed|wont open", 8) + r"|(?:lift|elevator)(?: \w+){0,3} (?:stopped|dropped|fell)", _near(r"thang may", r"ket|ben trong|o trong|tut|ROI|dung (?:giua|im)|kep", 9),
     r"(?<!nghien )(?:cuu|CUU)|bi thuong|MAU|(?:chay|chay_|nhieu) mau(?! (?:trang|xanh|vang|do_?|den|xam|son))|mau (?:chay|ra)|NGAT|ngat xiu|"
-    r"bat tinh|kho tho|chong mat|ngo doc|nhuc dau|buon non|XIU|(?:bi|vua) xiu|throwing up|feel(?:ing)? sick|nause\w*|ket (?:tay|chan|dau|nguoi)|khong cu dong|bat dong|khong tho duoc|ngop|dut tay|bi kep|kep (?:tay|chan|dau)|(?:nga|te) (?:tu|xuong|trong|cau thang|gay)|(?:bi|te) nga|NGA(?! (?:tu|ba|nam|sau|bay)_?(?= ))|NGA tu (?:mai|thang|cau thang|tren|lau|tang|gac|cay|ban cong|san thuong)|bi nhot|khong dong day|(?:bi )?BONG|bong (?:tay|chan|nang)|(?:goi|keu)(?: \w+){0,3} (?:khong|ko) (?:day|phan ung)",
+    r"bat tinh|kho tho|chong mat|ngo doc|nhuc dau|buon non|XIU|(?:bi|vua) xiu|throwing up|feel(?:ing)? sick|nause\w*|ket (?:tay|chan|dau|nguoi)|khong cu dong|co (?:GIAT|giat)|bat dong|khong tho duoc|ngop|dut tay|bi kep|kep (?:tay|chan|dau)|(?:nga|te) (?:tu|xuong|trong|cau thang|gay)|(?:bi|te) nga|NGA(?! (?:tu|ba|nam|sau|bay)_?(?= ))|NGA tu (?:mai|thang|cau thang|tren|lau|tang|gac|cay|ban cong|san thuong)|bi nhot|khong dong day|(?:bi )?BONG|bong (?:tay|chan|nang)|(?:goi|keu)(?: \w+){0,3} (?:khong|ko) (?:day|phan ung)",
     r"(?:DE|de) (?:len (?:\w+ )?(?:nguoi|chan|tay|dau|con|be_?)|ngang|trung|chan)|trung (?:dau|mat|nguoi|chan)",
     rf"(?:{_NGUOI})(?: \w+){{0,3}} (?:lo mo|TE(?! ra))",
     rf"(?:{_PERSON}|\w*dad|\w*ma|\w*pa)(?: (?!in love)\w+){{0,2}} (?:fell|fallen)|(?:is|isnt|not|wont)(?: not)? (?:replying|responding|answering|moving|waking|wake)(?: (?:us|me|up))?|"
